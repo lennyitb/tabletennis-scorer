@@ -1,0 +1,11 @@
+.git
+.github
+.env
+.env.example
+README.md
+compose.yaml
+LICENSE
+test
+deploy
+data
+*.db

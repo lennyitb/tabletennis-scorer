@@ -1,0 +1,13 @@
+[Unit]
+Description=Table Tennis Scorer GitHub Webhook Listener (deploys after CI passes)
+After=network.target docker.service
+
+[Service]
+Type=simple
+User=lenny
+ExecStart=/usr/bin/python3 /home/lenny/tabletennis-webhook.py
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

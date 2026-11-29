@@ -1,0 +1,23 @@
+services:
+  tabletennis-scorer:
+    build: .
+    image: tabletennis-scorer:local
+    restart: unless-stopped
+    init: true
+    ports:
+      # Loopback by default: put a reverse proxy in front for TLS. Set
+      # BIND_ADDR=0.0.0.0 in .env to reach it straight from the LAN.
+      - "${BIND_ADDR:-127.0.0.1}:${BIND_PORT:-8080}:8080"
+    volumes:
+      # Open tables and finished matches (SQLite). Back it up with: node server/cli.js backup
+      - tabletennis-data:/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  tabletennis-data:

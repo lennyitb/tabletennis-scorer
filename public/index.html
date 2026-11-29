@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0a0f1f">
+<meta name="description" content="Table tennis scoreboard with keyboard entry and phone remotes">
+<title>Spinboard · table tennis scorer</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap">
+<link rel="stylesheet" href="styles.css">
+<script type="module" src="js/app.js"></script>
+</head>
+<body>
+
+<!-- ============ Home ============ -->
+<main id="home" class="page" hidden>
+  <div class="home-wrap">
+    <div class="brand-lockup">
+      <svg class="brand-mark" viewBox="0 0 64 64" aria-hidden="true"><use href="#paddle"/></svg>
+      <div>
+        <h1>Spinboard</h1>
+        <p class="tagline">A table tennis scoreboard for the big screen, scored from the keyboard or from your phone.</p>
+      </div>
+    </div>
+
+    <div class="choices">
+      <a class="choice choice-board" href="#/board">
+        <span class="choice-kicker">On the TV or laptop</span>
+        <span class="choice-title">Open the scoreboard</span>
+        <span class="choice-body">Full screen score, serve tracking and end changes. Score with the arrow keys, a clicker, or a paired phone.</span>
+        <span class="choice-go" aria-hidden="true">→</span>
+      </a>
+      <form class="choice choice-remote" id="join-form" autocomplete="off">
+        <span class="choice-kicker">On your phone</span>
+        <span class="choice-title">Be the remote</span>
+        <span class="choice-body">Scan the QR code on the scoreboard, or type its 4-character table code.</span>
+        <div class="join-row">
+          <input id="join-code" name="code" maxlength="4" placeholder="CODE" aria-label="Table code" autocapitalize="characters" spellcheck="false" inputmode="text">
+          <button class="btn btn-ball" type="submit">Join</button>
+        </div>
+        <p class="form-error" id="join-error" role="alert"></p>
+      </form>
+    </div>
+
+    <section class="recent">
+      <div class="section-head"><h2>Recent matches</h2><a href="#/history" class="link">All history →</a></div>
+      <ol class="match-list" id="recent-list"></ol>
+    </section>
+  </div>
+</main>
+
+<!-- ============ Scoreboard ============ -->
+<main id="board" class="board" hidden>
+  <header class="board-top">
+    <a class="board-brand" href="#/" title="Home"><svg viewBox="0 0 64 64" aria-hidden="true"><use href="#paddle"/></svg><span>Spinboard</span></a>
+    <div class="board-meta" id="board-meta"></div>
+    <div class="board-tools">
+      <button class="chip" id="pair-btn" title="Pair a phone (P)"><span class="dot" id="link-dot"></span><span id="pair-label">Pair phone</span></button>
+      <button class="icon-btn" id="new-btn" title="New match (N)">New</button>
+      <button class="icon-btn" id="help-btn" title="Keys (?)">?</button>
+      <button class="icon-btn" id="fs-btn" title="Full screen (F)">⤢</button>
+    </div>
+  </header>
+
+  <div class="arena">
+    <section class="half" data-side="0" aria-live="polite">
+      <div class="half-lines" aria-hidden="true"></div>
+      <div class="pname"></div>
+      <div class="games-pips"></div>
+      <div class="score"><span class="num">0</span></div>
+      <div class="serve"><span class="ball"></span><span class="serve-label"></span></div>
+    </section>
+    <div class="net" aria-hidden="true"><div class="net-mesh"></div></div>
+    <section class="half" data-side="1" aria-live="polite">
+      <div class="half-lines" aria-hidden="true"></div>
+      <div class="pname"></div>
+      <div class="games-pips"></div>
+      <div class="score"><span class="num">0</span></div>
+      <div class="serve"><span class="ball"></span><span class="serve-label"></span></div>
+    </section>
+    <div class="callout" id="callout" hidden></div>
+  </div>
+
+  <footer class="ticker">
+    <ol class="game-strip" id="game-strip"></ol>
+    <div class="ticker-keys"><kbd>←</kbd><kbd>→</kbd> point &nbsp; <kbd>⌫</kbd> undo &nbsp; <kbd>Enter</kbd> next game</div>
+    <button class="icon-btn" id="undo-btn" title="Undo (Backspace)">Undo</button>
+  </footer>
+
+  <div class="overlay" id="over" hidden>
+    <div class="over-card">
+      <p class="over-kicker" id="over-kicker"></p>
+      <h2 class="over-title" id="over-title"></h2>
+      <p class="over-sub" id="over-sub"></p>
+      <div id="over-summary"></div>
+      <div class="over-actions" id="over-actions"></div>
+    </div>
+  </div>
+
+</main>
+
+<!-- ============ Phone remote ============ -->
+<main id="remote" class="remote" hidden>
+  <header class="remote-top">
+    <a href="#/" class="remote-home" aria-label="Home"><svg viewBox="0 0 64 64" aria-hidden="true"><use href="#paddle"/></svg></a>
+    <div class="remote-code"><span class="dot" id="remote-dot"></span><span id="remote-code"></span></div>
+    <button class="chip" id="remote-flip" title="Swap left and right on this phone">⇄ Other end</button>
+  </header>
+  <div class="remote-status" id="remote-status"></div>
+  <div class="remote-pads">
+    <button class="pad" data-side="0"><span class="pad-name"></span><span class="pad-score"></span><span class="pad-games"></span><span class="pad-serve"></span><span class="pad-plus">+1</span></button>
+    <button class="pad" data-side="1"><span class="pad-name"></span><span class="pad-score"></span><span class="pad-games"></span><span class="pad-serve"></span><span class="pad-plus">+1</span></button>
+  </div>
+  <div class="remote-actions">
+    <button class="btn btn-ghost" id="remote-undo">↶ Undo</button>
+    <button class="btn btn-ball" id="remote-next" hidden>Next game</button>
+    <button class="btn btn-ball" id="remote-rematch" hidden>Rematch</button>
+  </div>
+  <div class="remote-gone" id="remote-gone" hidden>
+    <p id="remote-gone-msg"></p>
+    <a class="btn btn-ball" href="#/">Back to start</a>
+  </div>
+</main>
+
+<!-- ============ History ============ -->
+<main id="history" class="page" hidden>
+  <div class="home-wrap">
+    <div class="section-head"><a href="#/" class="link">← Spinboard</a></div>
+    <h1 class="page-title">Match history</h1>
+    <ol class="match-list" id="history-list"></ol>
+    <button class="btn btn-ghost" id="history-more" hidden>Load older</button>
+  </div>
+</main>
+
+<main id="match" class="page" hidden>
+  <div class="home-wrap">
+    <div class="section-head"><a href="#/history" class="link">← History</a></div>
+    <div id="match-detail"></div>
+  </div>
+</main>
+
+<!-- ============ Dialogs ============ -->
+<dialog id="new-dialog" class="sheet">
+  <form method="dialog" id="new-form">
+    <h2>New match</h2>
+    <div class="names">
+      <label><span>Player A</span><input name="a" maxlength="20" placeholder="Player A" autocomplete="off"></label>
+      <span class="vs">vs</span>
+      <label><span>Player B</span><input name="b" maxlength="20" placeholder="Player B" autocomplete="off"></label>
+    </div>
+    <fieldset class="seg"><legend>Games to</legend>
+      <label><input type="radio" name="points" value="11" checked><span>11</span></label>
+      <label><input type="radio" name="points" value="21"><span>21</span></label>
+    </fieldset>
+    <fieldset class="seg"><legend>Best of</legend>
+      <label><input type="radio" name="bestOf" value="1"><span>1</span></label>
+      <label><input type="radio" name="bestOf" value="3"><span>3</span></label>
+      <label><input type="radio" name="bestOf" value="5" checked><span>5</span></label>
+      <label><input type="radio" name="bestOf" value="7"><span>7</span></label>
+    </fieldset>
+    <fieldset class="seg"><legend>First serve</legend>
+      <label><input type="radio" name="first" value="0" checked><span id="first-a">Player A</span></label>
+      <label><input type="radio" name="first" value="1"><span id="first-b">Player B</span></label>
+      <button type="button" class="toss" id="toss-btn">Toss</button>
+    </fieldset>
+    <div class="sheet-actions">
+      <button type="button" class="btn btn-ghost" value="cancel" id="new-cancel">Cancel</button>
+      <button type="submit" class="btn btn-ball" value="start">Start match</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="pair-dialog" class="sheet pair">
+  <h2>Pair a phone</h2>
+  <p class="muted">Scan with the phone's camera, or open this app on the phone and type the code.</p>
+  <div class="pair-body">
+    <div class="qr-box" id="pair-qr"></div>
+    <div>
+      <div class="pair-code" id="pair-code"></div>
+      <p class="muted small" id="pair-phones"></p>
+      <p class="warn small" id="pair-warn" hidden></p>
+    </div>
+  </div>
+  <div class="sheet-actions">
+    <button class="btn btn-ghost" id="pair-rotate" title="Gives the table a new link, so phones already paired are disconnected">Disconnect phones</button>
+    <button class="btn btn-ball" id="pair-close">Done</button>
+  </div>
+</dialog>
+
+<dialog id="help-dialog" class="sheet">
+  <h2>Keys</h2>
+  <table class="keys">
+    <tr><td><kbd>←</kbd> <kbd>A</kbd> <kbd>PgUp</kbd></td><td>Point to the left side</td></tr>
+    <tr><td><kbd>→</kbd> <kbd>L</kbd> <kbd>PgDn</kbd></td><td>Point to the right side</td></tr>
+    <tr><td><kbd>1</kbd> <kbd>2</kbd></td><td>Point to player A or B, whichever end they're at</td></tr>
+    <tr><td><kbd>⌫</kbd> <kbd>U</kbd> <kbd>⌘/Ctrl Z</kbd></td><td>Undo</td></tr>
+    <tr><td><kbd>Enter</kbd> <kbd>Space</kbd></td><td>Next game, once a game is won</td></tr>
+    <tr><td><kbd>S</kbd></td><td>Swap which side each player is shown on</td></tr>
+    <tr><td><kbd>N</kbd></td><td>New match</td></tr>
+    <tr><td><kbd>P</kbd></td><td>Pair a phone</td></tr>
+    <tr><td><kbd>F</kbd></td><td>Full screen</td></tr>
+  </table>
+  <p class="muted small">Presentation clickers send PgUp and PgDn, so one works as a two-button remote. Clicking or tapping a half of the table also scores for that side.</p>
+  <div class="sheet-actions"><button class="btn btn-ball" id="help-close">Got it</button></div>
+</dialog>
+
+<p class="toast" id="toast" role="status" hidden></p>
+
+<svg class="sprites" width="0" height="0" aria-hidden="true">
+  <defs>
+    <g id="paddle">
+      <circle cx="28" cy="26" r="20" fill="#e8434b"/>
+      <rect x="34" y="40" width="9" height="20" rx="4" transform="rotate(-38 38 50)" fill="#c8a27a"/>
+      <circle cx="50" cy="14" r="7" fill="#ff8a1f"/>
+    </g>
+  </defs>
+</svg>
+</body>
+</html>

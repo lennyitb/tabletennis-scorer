@@ -1,0 +1,14 @@
+{
+  "name": "tabletennis-scorer",
+  "private": true,
+  "description": "Table tennis scoreboard with keyboard entry and phone remotes",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning server/index.js",
+    "test": "NODE_OPTIONS=--disable-warning=ExperimentalWarning node --test 'test/*.test.js'"
+  }
+}
