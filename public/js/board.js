@@ -1,6 +1,7 @@
 /* The scoreboard: the big screen at the table. It owns the table (hostKey), scores from the
    keyboard, clickers and clicks, and shows the pairing QR code for phones. */
 import {replay, normalizeConfig, canAppend} from './scoring.js';
+import {leftPlayer as leftPlayerOf, playerOnSide, SIDE_KEYS} from './sides.js';
 import {TableLink, openTable, session, onSession, getPlayers} from './api.js';
 import {openSignIn} from './views/account.js';
 import {addPlayerSheet} from './views/players.js';
@@ -14,8 +15,8 @@ let link=null, creds=null, view=null, state=null, phones=0, started=false, activ
 // display: this page is a view-only screen (a Chromecast or TV), showing {code, key}.
 let display=null;
 
-const leftPlayer=()=>state?(state.ends^(view.flip?1:0)):0;
-const playerAt=pos=>pos===0?leftPlayer():1-leftPlayer();
+const leftPlayer=()=>leftPlayerOf(state,view&&view.flip);
+const playerAt=pos=>playerOnSide(state,view&&view.flip,pos);
 const name=p=>view?view.names[p]:'';
 
 export function initBoard(){
@@ -159,10 +160,8 @@ function onKey(e){
   const k=e.key, mod=e.metaKey||e.ctrlKey;
   if(mod&&(k==='z'||k==='Z')){ e.preventDefault(); return undo(); }
   if(mod||e.altKey) return;
+  if(k in SIDE_KEYS){ e.preventDefault(); return point(playerAt(SIDE_KEYS[k])); }
   const map={
-    ArrowLeft:()=>point(playerAt(0)),a:()=>point(playerAt(0)),A:()=>point(playerAt(0)),PageUp:()=>point(playerAt(0)),
-    ArrowRight:()=>point(playerAt(1)),l:()=>point(playerAt(1)),L:()=>point(playerAt(1)),PageDown:()=>point(playerAt(1)),
-    '1':()=>point(0),'2':()=>point(1),
     Backspace:undo,u:undo,U:undo,
     Enter:next,' ':next,
     v:switchServer,V:switchServer,

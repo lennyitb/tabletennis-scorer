@@ -65,9 +65,8 @@ to anyone who can reach the app.
 
 | Keys | Does |
 | --- | --- |
-| <kbd>←</kbd> <kbd>A</kbd> <kbd>PgUp</kbd> | Point to the left side |
-| <kbd>→</kbd> <kbd>L</kbd> <kbd>PgDn</kbd> | Point to the right side |
-| <kbd>1</kbd> <kbd>2</kbd> | Point to player A or B, wherever they are |
+| <kbd>←</kbd> <kbd>A</kbd> <kbd>1</kbd> <kbd>PgUp</kbd> | Point to whoever is shown on the left |
+| <kbd>→</kbd> <kbd>L</kbd> <kbd>2</kbd> <kbd>PgDn</kbd> | Point to whoever is shown on the right |
 | <kbd>Backspace</kbd> <kbd>U</kbd> <kbd>Ctrl/⌘+Z</kbd> | Undo |
 | <kbd>Enter</kbd> <kbd>Space</kbd> | Start the next game |
 | <kbd>R</kbd> | Rematch, once the match is over |

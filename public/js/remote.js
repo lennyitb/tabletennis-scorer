@@ -1,6 +1,7 @@
 /* The phone remote: two big pads laid out like the table, plus undo and next game.
    The phone holds {code, key} for one table and mirrors the scoreboard's sides. */
 import {replay, canAppend} from './scoring.js';
+import {leftPlayer} from './sides.js';
 import {TableLink} from './api.js';
 import {$, $$, h, toast, store, keepAwake, buzz} from './ui.js';
 
@@ -76,7 +77,8 @@ function renderStatus(){
 function render(){
   if(!view||!active&&!view) return;
   state=replay(view.cfg,view.log);
-  const L=state.ends^(view.flip?1:0)^(store.get('remoteFlip')?1:0);
+  // Mirrors the scoreboard's sides, flipped again if this phone is at the far end.
+  const L=leftPlayer(state,view.flip)^(store.get('remoteFlip')?1:0);
   el.pads.forEach((pad,pos)=>{
     const p=pos===0?L:1-L;
     pad.dataset.player=p;
