@@ -79,7 +79,8 @@ function send(cmd){
 // The server has the last word on what's allowed, so fast presses queue up behind a game ending.
 function point(p){ if(state&&state.phase!=='matchOver') send({type:'point',player:p}); }
 function undo(){ if(view&&view.log) send({type:'undo'}); }
-function next(){ if(state&&state.phase!=='matchOver') send({type:'next'}); }
+// Mid-game, Enter only counts when it's queued behind the point that ends the game.
+function next(){ if(state&&(state.phase==='gameOver'||state.phase==='play'&&link&&link.pending)) send({type:'next'}); }
 function rematch(){ if(state&&state.phase==='matchOver') send({type:'rematch'}); }
 function flip(){ send({type:'flip'}); }
 async function rotate(){

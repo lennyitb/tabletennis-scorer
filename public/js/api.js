@@ -26,7 +26,7 @@ export const getMatch=id=>api.get(`api/matches/${encodeURIComponent(id)}`);
 export class TableLink {
   constructor({code,k,onView,onPresence,onEnd,onLink}){
     Object.assign(this,{code,k,onView,onPresence,onEnd,onLink});
-    this.view=null; this.queue=Promise.resolve(); this.es=null; this.closed=false;
+    this.view=null; this.queue=Promise.resolve(); this.es=null; this.closed=false; this.pending=0;
   }
   connect(){
     this.close(); this.closed=false;
@@ -57,7 +57,8 @@ export class TableLink {
         throw e;
       }
     };
-    const p=this.queue.then(run,run);
+    this.pending++;
+    const p=this.queue.then(run,run).finally(()=>{this.pending--;});
     this.queue=p.catch(()=>{});
     return p;
   }
