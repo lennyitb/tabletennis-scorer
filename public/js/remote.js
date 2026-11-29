@@ -1,6 +1,6 @@
 /* The phone remote: two big pads laid out like the table, plus undo and next game.
    The phone holds {code, key} for one table and mirrors the scoreboard's sides. */
-import {replay} from './scoring.js';
+import {replay, canAppend} from './scoring.js';
 import {TableLink} from './api.js';
 import {$, $$, h, toast, store, keepAwake, buzz} from './ui.js';
 
@@ -18,6 +18,7 @@ export function initRemote(){
   }));
   el.undo.addEventListener('click',()=>{ if(view&&view.log){ buzz([10,40,10]); send({type:'undo'}); } });
   el.next.addEventListener('click',()=>send({type:'next'}));
+  $('#remote-serve').addEventListener('click',()=>send({type:'switchServer'}));
   el.rematch.addEventListener('click',()=>send({type:'rematch'}));
   $('#remote-flip').addEventListener('click',()=>{ store.set('remoteFlip',!store.get('remoteFlip')); render(); });
 }
@@ -60,9 +61,11 @@ function send(cmd){
 function renderStatus(){
   const n=p=>view.names[p];
   let s='';
-  if(state.phase==='gameOver'){ const g=state.games[state.games.length-1]; s=`${n(g.winner)} wins game ${state.games.length} · ${g.score[g.winner]}–${g.score[1-g.winner]}`; }
+  if(state.phase==='gameOver'){ const g=state.games[state.games.length-1]; s=`${n(g.winner)} wins game ${state.games.length} · ${g.score[g.winner]}–${g.score[1-g.winner]}${g.redemption?.made?' · redeemed!':''}`; }
   else if(state.phase==='matchOver') s=`${n(state.winner)} wins the match ${state.gamesWon[state.winner]}–${state.gamesWon[1-state.winner]}`;
   else if(state.lastEvent==='switchEnds') s='Change ends';
+  else if(state.redemption) s=`Redemption · ${n(state.redemption.side)} needs ${state.redemption.toGo} straight`;
+  else if(canAppend(state,'s')) s=`${n(state.server)} to serve · switch below if not`;
   else if(state.status==='matchPoint') s=`Match point · ${n(state.statusFor)}`;
   else if(state.status==='gamePoint') s=`Game point · ${n(state.statusFor)}`;
   else if(state.status==='deuce') s='Deuce';
@@ -88,6 +91,7 @@ function render(){
   });
   el.undo.disabled=!view.log;
   el.next.hidden=state.phase!=='gameOver';
+  $('#remote-serve').hidden=!canAppend(state,'s');
   el.rematch.hidden=state.phase!=='matchOver';
   renderStatus();
 }

@@ -107,3 +107,13 @@ test('cross-site posts are refused', async()=>{
   const r=await fetch(base+'/api/tables',{method:'POST',headers:{'Content-Type':'text/plain'},body:'{}'});
   assert.equal(r.status,415);
 });
+
+test('who serves can be switched before the first point, and redemption is a match setting', async()=>{
+  const {body:t}=await post('/api/tables',{});
+  let r=await cmd(t,t.hostKey,0,{type:'new',cfg:{bestOf:1,redemption:true,serveEvery:5}});
+  assert.equal(r.body.view.cfg.redemption,true); assert.equal(r.body.view.cfg.serveEvery,5);
+  r=await cmd(t,t.key,r.body.view.rev,{type:'switchServer'});
+  assert.equal(r.status,200); assert.equal(r.body.view.log,'s');
+  r=await cmd(t,t.key,r.body.view.rev,{type:'point',player:0});
+  assert.equal((await cmd(t,t.key,r.body.view.rev,{type:'switchServer'})).status,422);
+});

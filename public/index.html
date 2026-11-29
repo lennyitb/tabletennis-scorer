@@ -83,6 +83,7 @@
       <div class="games-pips"></div>
       <div class="score"><span class="num">0</span></div>
       <div class="serve"><span class="ball"></span><span class="serve-label"></span></div>
+      <button class="serve-take" type="button" hidden>⇄ Serve first</button>
     </section>
     <div class="net" aria-hidden="true"><div class="net-mesh"></div></div>
     <section class="half" data-side="1" aria-live="polite">
@@ -91,6 +92,7 @@
       <div class="games-pips"></div>
       <div class="score"><span class="num">0</span></div>
       <div class="serve"><span class="ball"></span><span class="serve-label"></span></div>
+      <button class="serve-take" type="button" hidden>⇄ Serve first</button>
     </section>
     <div class="callout" id="callout" hidden></div>
   </div>
@@ -103,7 +105,7 @@
 
   <footer class="ticker">
     <ol class="game-strip" id="game-strip"></ol>
-    <div class="ticker-keys"><kbd>←</kbd><kbd>→</kbd> point &nbsp; <kbd>⌫</kbd> undo &nbsp; <kbd>Enter</kbd> next game &nbsp; <kbd>S</kbd> swap sides</div>
+    <div class="ticker-keys"><kbd>←</kbd><kbd>→</kbd> point &nbsp; <kbd>⌫</kbd> undo &nbsp; <kbd>Enter</kbd> next game &nbsp; <kbd>S</kbd> swap sides &nbsp; <kbd>V</kbd> switch server</div>
     <button class="icon-btn" id="undo-btn" title="Undo (Backspace)">Undo</button>
   </footer>
 
@@ -133,6 +135,7 @@
   </div>
   <div class="remote-actions">
     <button class="btn btn-ghost" id="remote-undo">↶ Undo</button>
+    <button class="btn btn-ghost" id="remote-serve" hidden>⇄ Switch server</button>
     <button class="btn btn-ball" id="remote-next" hidden>Next game</button>
     <button class="btn btn-ball" id="remote-rematch" hidden>Rematch</button>
   </div>
@@ -203,6 +206,15 @@
       <label><input type="radio" name="bestOf" value="5" checked><span>5</span></label>
       <label><input type="radio" name="bestOf" value="7"><span>7</span></label>
     </fieldset>
+    <fieldset class="seg"><legend>Serves each</legend>
+      <label><input type="radio" name="serves" value="2" checked><span>2</span></label>
+      <label><input type="radio" name="serves" value="5"><span>5</span></label>
+    </fieldset>
+    <fieldset class="seg"><legend>Game ends</legend>
+      <label><input type="radio" name="ending" value="two" checked><span>Win by 2</span></label>
+      <label><input type="radio" name="ending" value="redemption"><span>Redemption</span></label>
+      <p class="seg-help muted small" id="ending-help"></p>
+    </fieldset>
     <fieldset class="seg"><legend>First serve</legend>
       <label><input type="radio" name="first" value="0" checked><span id="first-a">Player A</span></label>
       <label><input type="radio" name="first" value="1"><span id="first-b">Player B</span></label>
@@ -242,6 +254,7 @@
     <tr><td><kbd>1</kbd> <kbd>2</kbd></td><td>Point to player A or B, whichever end they're at</td></tr>
     <tr><td><kbd>⌫</kbd> <kbd>U</kbd> <kbd>⌘/Ctrl Z</kbd></td><td>Undo</td></tr>
     <tr><td><kbd>Enter</kbd> <kbd>Space</kbd></td><td>Next game, once a game is won</td></tr>
+    <tr><td><kbd>V</kbd></td><td>Switch who serves first, before the first point of a game</td></tr>
     <tr><td><kbd>S</kbd></td><td>Swap which side each player is shown on</td></tr>
     <tr><td><kbd>N</kbd></td><td>New match</td></tr>
     <tr><td><kbd>P</kbd></td><td>Pair a phone</td></tr>

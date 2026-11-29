@@ -1,11 +1,11 @@
 /* The scoreboard: the big screen at the table. It owns the table (hostKey), scores from the
    keyboard, clickers and clicks, and shows the pairing QR code for phones. */
-import {replay, normalizeConfig} from './scoring.js';
+import {replay, normalizeConfig, canAppend} from './scoring.js';
 import {TableLink, openTable, session, onSession, getPlayers} from './api.js';
 import {openSignIn} from './views/account.js';
 import {addPlayerSheet} from './views/players.js';
 import {startCast, stopCast, casting, appUrl} from './cast.js';
-import {$, $$, h, svg, toast, store, keepAwake} from './ui.js';
+import {$, $$, h, svg, fill, toast, store, keepAwake} from './ui.js';
 import {qrSvg} from './qr.js';
 import {summary} from './summary.js';
 
@@ -28,6 +28,7 @@ export function initBoard(){
   el.halves.forEach((half,pos)=>{
     half.dataset.pos=pos?'right':'left';
     half.addEventListener('click',()=>{ if(!display) point(playerAt(pos)); });
+    $('.serve-take',half).addEventListener('click',e=>{ e.stopPropagation(); switchServer(); });
   });
   $('#undo-btn').addEventListener('click',undo);
   $('#new-btn').addEventListener('click',openNew);
@@ -43,6 +44,9 @@ export function initBoard(){
   el.newForm.addEventListener('input',e=>{ if(['a','b'].includes(e.target.name)) labelFirst(); });
   el.newForm.addEventListener('change',e=>{
     if(e.target.name==='kind') showKind();
+    if(e.target.name==='ending'||e.target.name==='points') endingHelp();
+    // Picking a game length suggests its usual serves: 2 to 11, 5 to 21.
+    if(e.target.name==='points') el.newForm.elements.serves.value=e.target.value==='21'?'5':'2';
     if(e.target.name==='pa'||e.target.name==='pb'){
       if(e.target.value==='new') addPlayerSheet(async p=>{ await fillRoster(); e.target.value=String(p.id); labelFirst(); });
       else labelFirst();
@@ -142,6 +146,8 @@ function undo(){ if(view&&view.log) send({type:'undo'}); }
 function next(){ if(state&&(state.phase==='gameOver'||state.phase==='play'&&link&&link.pending)) send({type:'next'}); }
 function rematch(){ if(state&&state.phase==='matchOver') send({type:'rematch'}); }
 function flip(){ send({type:'flip'}); }
+// Before the first point of a game, either side can take the serve.
+function switchServer(){ if(state&&canAppend(state,'s')) send({type:'switchServer'}); }
 async function rotate(){
   const out=await send({type:'rotate'});
   if(out&&out.key){ creds={...creds,key:out.key}; store.set('host',creds); renderPair(); toast(el.toast,'Phones disconnected. Scan the new code to pair again.'); }
@@ -159,6 +165,7 @@ function onKey(e){
     '1':()=>point(0),'2':()=>point(1),
     Backspace:undo,u:undo,U:undo,
     Enter:next,' ':next,
+    v:switchServer,V:switchServer,
     r:rematch,R:rematch,
     s:flip,S:flip,n:openNew,N:openNew,p:openPair,P:openPair,f:fullscreen,F:fullscreen,
     '?':()=>el.helpDialog.showModal(),
@@ -192,9 +199,11 @@ function render(){
     const serving=state.server===p;
     half.classList.toggle('serving',serving);
     $('.serve-label',half).textContent=serving?(state.serveLeft>1?`Serve · ${state.serveLeft} left`:'Serve · last'):'';
+    $('.serve-take',half).hidden=serving||!canAppend(state,'s')||!!display;
     half.setAttribute('aria-label',`${name(p)}: ${sc}${serving?', serving':''}`);
   });
-  el.meta.replaceChildren(h('b',{},`Game ${state.game+1}`),` · best of ${view.cfg.bestOf} · to ${view.cfg.points}`,view.ranked?h('span',{class:'badge'},'Ranked'):null);
+  fill(el.meta,h('b',{},`Game ${state.game+1}`),` · best of ${view.cfg.bestOf} · to ${view.cfg.points}`,
+    view.cfg.serveEvery!==(view.cfg.points===21?5:2)?` · ${view.cfg.serveEvery} serves`:'',view.cfg.redemption?' · redemption':'',view.ranked?h('span',{class:'badge'},'Ranked'):null);
   renderStrip(); renderCallout(); renderOverlay();
   const join=$('#display-join'); join.hidden=!display;
   if(display) join.replaceChildren('Score from your phone: ',appUrl().replace(/^https?:\/\//,''),' · code',h('b',{},view.code));
@@ -208,9 +217,12 @@ function renderStrip(){
 }
 
 function renderCallout(){
-  let text=null, cool=false;
+  let text=null, cool=false, redeem=false;
   if(state.phase==='play'){
+    const r=state.redemption;
     if(state.lastEvent==='switchEnds'){ text='Change ends'; cool=true; }
+    else if(r){ redeem=true; text=`Redemption · ${name(r.side)} needs ${r.toGo} straight`; }
+    else if(state.lastEvent==='switchServer'){ text=`${name(state.server)} to serve`; cool=true; }
     else if(state.status==='matchPoint') text=`Match point · ${name(state.statusFor)}`;
     else if(state.status==='gamePoint') text=`Game point · ${name(state.statusFor)}`;
     else if(state.status==='deuce') { text='Deuce'; cool=true; }
@@ -219,7 +231,7 @@ function renderCallout(){
   if(text!==el.callout.dataset.text){
     el.callout.dataset.text=text||'';
     el.callout.hidden=!text;
-    if(text){ el.callout.textContent=text; el.callout.classList.toggle('cool',cool); el.callout.style.animation='none'; void el.callout.offsetWidth; el.callout.style.animation=''; }
+    if(text){ el.callout.textContent=text; el.callout.classList.toggle('cool',cool); el.callout.classList.toggle('redeem',redeem); el.callout.style.animation='none'; void el.callout.offsetWidth; el.callout.style.animation=''; }
   }
 }
 
@@ -233,7 +245,8 @@ function renderOverlay(){
     card.classList.add('over-board');
     el.overKicker.textContent=`Game ${state.games.length}`;
     el.overTitle.textContent=`${name(w)} takes it`;
-    el.overSub.textContent=`${g.score[w]}–${g.score[1-w]} · games ${state.gamesWon[0]}–${state.gamesWon[1]}`;
+    const r=g.redemption, nextFirst=1-g.first;
+    el.overSub.textContent=`${g.score[w]}–${g.score[1-w]}${r?(r.made?` · redemption complete from ${r.from}!`:` · ${name(r.side)}'s redemption run fell short`):''} · games ${state.gamesWon[0]}–${state.gamesWon[1]} · ${name(nextFirst)} serves first next`;
     el.overSummary.replaceChildren();
     el.overActions.replaceChildren(
       h('button',{class:'btn btn-ghost',onclick:undo},'Undo last point'),
@@ -296,11 +309,18 @@ function showKind(){
   $('#ranked-names').hidden=!isRanked(); $('#casual-names').hidden=isRanked();
   labelFirst();
 }
+function endingHelp(){
+  const f=el.newForm.elements, P=+f.points.value;
+  $('#ending-help').textContent=f.ending.value==='redemption'
+    ?`No deuce. The first to ${P} doesn't win yet: the other player gets one run at ${P+1} and has to win every point on the way. Drop one and the game's over.`
+    :`Games to ${P}, won by two clear points.`;
+}
 async function openNew(){
   if(!view) return;
   const f=el.newForm.elements;
   f.a.value=view.names[0]; f.b.value=view.names[1];
   f.points.value=String(view.cfg.points); f.bestOf.value=String(view.cfg.bestOf); f.first.value=String(view.cfg.firstServer);
+  f.serves.value=String(view.cfg.serveEvery); f.ending.value=view.cfg.redemption?'redemption':'two'; endingHelp();
   f.kind.value=view.ranked&&session.account?'ranked':'casual';
   showKind();
   el.newDialog.showModal();
@@ -321,7 +341,8 @@ function toss(){
 async function startNew(e){
   e.preventDefault();
   const f=el.newForm.elements;
-  const cfg=normalizeConfig({points:+f.points.value,bestOf:+f.bestOf.value,firstServer:+f.first.value});
+  const cfg=normalizeConfig({points:+f.points.value,bestOf:+f.bestOf.value,firstServer:+f.first.value,
+    serveEvery:+f.serves.value,redemption:f.ending.value==='redemption'});
   store.set('cfg',cfg);
   let cmd;
   if(isRanked()){

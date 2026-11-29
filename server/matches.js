@@ -151,7 +151,7 @@ export function playerStats(db,id){
     JOIN match_players opp ON opp.match_id=m.id AND opp.side<>me.side JOIN players op ON op.id=opp.player_id
     WHERE m.ranked=1 AND m.void=0 ORDER BY m.finished_at,m.id`).all(id);
   const t={matches:0,wins:0,gamesWon:0,gamesLost:0,pointsWon:0,pointsLost:0,served:0,serveWon:0,received:0,receiveWon:0,
-    bestRun:0,deucePlayed:0,deuceWon:0,deciderPlayed:0,deciderWon:0,comebacks:0,bestRecovery:0,form:''};
+    bestRun:0,deucePlayed:0,deuceWon:0,redemptionTries:0,redemptionWins:0,redemptionsDenied:0,redemptionsFaced:0,deciderPlayed:0,deciderWon:0,comebacks:0,bestRecovery:0,form:''};
   const h2h=new Map();
   for(const m of rows){
     const s=replay(JSON.parse(m.config),m.log), me=m.side, op=1-me, won=s.winner===me;
@@ -162,7 +162,12 @@ export function playerStats(db,id){
     t.bestRun=Math.max(t.bestRun,st.bestRun);
     s.games.forEach((g,i)=>{
       const gw=g.winner===me;
-      if(Math.min(...g.score)>=s.cfg.points-1){ t.deucePlayed++; t.deuceWon+=gw; }
+      if(!s.cfg.redemption&&Math.min(...g.score)>=s.cfg.points-1){ t.deucePlayed++; t.deuceWon+=gw; }
+      // Redemption runs: ones they went for, and ones they had to hold off.
+      if(g.redemption){
+        if(g.redemption.side===me){ t.redemptionTries++; t.redemptionWins+=g.redemption.made; }
+        else{ t.redemptionsFaced++; t.redemptionsDenied+=!g.redemption.made; }
+      }
       if(i===s.cfg.bestOf-1){ t.deciderPlayed++; t.deciderWon+=gw; }
       // The biggest deficit overcome in a game they went on to win.
       if(gw){ const worst=Math.max(0,...s.flow[i].map(v=>me===0?-v:v)); t.bestRecovery=Math.max(t.bestRecovery,worst); }

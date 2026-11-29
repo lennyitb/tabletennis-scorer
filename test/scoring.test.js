@@ -75,5 +75,52 @@ test('stats count serve points and runs', ()=>{
 test('names and config are cleaned', ()=>{
   assert.deepEqual(normalizeNames(['  Ann   Lee ','']),['Ann Lee','Player B']);
   assert.equal(normalizeConfig(null).points,11);
-  assert.deepEqual(normalizeConfig({points:7,bestOf:4,firstServer:'x'}),{points:11,bestOf:5,firstServer:0,serveEvery:2});
+  assert.deepEqual(normalizeConfig({points:7,bestOf:4,firstServer:'x'}),{points:11,bestOf:5,firstServer:0,redemption:false,serveEvery:2});
+});
+
+test('the server can be switched before the first point of a game, and the next game follows on', ()=>{
+  let s=replay(cfg,'s');
+  assert.equal(s.server,1); assert.equal(s.lastEvent,'switchServer');
+  assert.equal(canAppend(s,'s'),true);
+  assert.equal(replay(cfg,'ss').server,0);
+  s=replay(cfg,'s0');
+  assert.equal(canAppend(s,'s'),false);
+  assert.throws(()=>replay(cfg,'0s'),RuleError);
+  // B served first in game 1, so A serves first in game 2.
+  s=replay(cfg,'s'+'0'.repeat(11)+'n');
+  assert.equal(s.server,0);
+  assert.equal(replay(cfg,'s'+'0'.repeat(11)+'ns').server,1);
+});
+
+test('redemption: the trailer must run to one above the target without dropping a point', ()=>{
+  const r=normalizeConfig({points:11,bestOf:3,redemption:true});
+  // A reaches 11 with B on 4: B gets a run and needs 8 straight to reach 12.
+  const lead='0'.repeat(7)+'1111'+'0000';            // 11-4
+  let s=replay(r,lead);
+  assert.equal(s.phase,'play'); assert.equal(s.status,'redemption'); assert.equal(s.statusFor,1);
+  assert.deepEqual(s.redemption,{side:1,from:4,toGo:8});
+  assert.equal(s.lastEvent,'redemption');
+  // Drop one point and A takes it.
+  s=replay(r,lead+'1110');
+  assert.equal(s.phase,'gameOver'); assert.equal(s.gameWinner,0); assert.deepEqual(s.games[0].score,[12,7]);
+  assert.equal(s.games[0].redemption.made,false);
+  // Win all 8 and B takes it, 12-11.
+  s=replay(r,lead+'1'.repeat(8));
+  assert.equal(s.gameWinner,1); assert.deepEqual(s.games[0].score,[11,12]);
+  assert.equal(s.stats[1].redemptionTries,1); assert.equal(s.stats[1].redemptionWins,1);
+  // No deuce: 10-10 then 11-10 starts a two-point run.
+  s=replay(r,'01'.repeat(10)+'0');
+  assert.deepEqual(s.redemption,{side:1,from:10,toGo:2});
+  assert.equal(replay(r,'01'.repeat(10)+'011').gameWinner,1);
+  assert.equal(replay(normalizeConfig({points:11}),'01'.repeat(10)).status,'deuce');
+});
+
+test('serves per turn can be 2 or 5 whatever the game length', ()=>{
+  const c=normalizeConfig({points:11,serveEvery:5});
+  assert.equal(c.serveEvery,5);
+  assert.equal(serverAt(c,0,4,0).server,0); assert.equal(serverAt(c,0,5,0).server,1);
+  assert.equal(serverAt(c,0,0,0).left,5);
+  assert.equal(serverAt(c,0,10,10).left,1);
+  assert.equal(normalizeConfig({points:21,serveEvery:2}).serveEvery,2);
+  assert.equal(normalizeConfig({points:21,serveEvery:3}).serveEvery,5);
 });

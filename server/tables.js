@@ -166,6 +166,9 @@ export function createTables({db,joinLimiter,baseHeaders={},maxTables=200,maxPho
       case 'undo':
         if(!t.log) nope('Nothing to undo');
         t.log=t.log.slice(0,-1); break;
+      case 'switchServer':
+        if(!canAppend(state,'s')) nope('Who serves can only change before the first point of a game');
+        t.log+='s'; break;
       case 'next':
         if(!canAppend(state,'n')) nope('The game is still going');
         t.log+='n'; break;

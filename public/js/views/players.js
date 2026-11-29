@@ -82,6 +82,8 @@ export async function renderPlayer(id){
       tile('On return',pct(t.receiveWon,t.received),`${t.receiveWon} of ${t.received} points`),
       tile('Deuce games',`${t.deuceWon}–${t.deucePlayed-t.deuceWon}`,t.deucePlayed?`${pct(t.deuceWon,t.deucePlayed)} won`:'none yet'),
       tile('Deciding games',`${t.deciderWon}–${t.deciderPlayed-t.deciderWon}`,t.deciderPlayed?`${pct(t.deciderWon,t.deciderPlayed)} won`:'none yet'),
+      t.redemptionTries?tile('Redemption runs',`${t.redemptionWins}/${t.redemptionTries}`,'made, in redemption-mode games'):null,
+      t.redemptionsFaced?tile('Runs held off',`${t.redemptionsDenied}/${t.redemptionsFaced}`,'opponent redemption runs stopped'):null,
       tile('Comebacks',t.comebacks,'matches won after losing game 1'),
       tile('Longest run',t.bestRun,'points in a row'),
       tile('Biggest recovery',t.bestRecovery,'points down in a game they won'),

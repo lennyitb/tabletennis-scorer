@@ -109,7 +109,7 @@ h2{margin:0;font-size:1.25rem;font-weight:900;font-stretch:115%}
   font-size:min(42vh,26vw);color:#fff;text-shadow:0 .04em 0 rgba(0,0,0,.25),0 0 .4em rgba(0,0,0,.18)}
 .num.bump{animation:bump .42s cubic-bezier(.2,1.6,.4,1)}
 @keyframes bump{0%{transform:scale(.82);opacity:.6}100%{transform:scale(1);opacity:1}}
-.serve{position:relative;z-index:1;display:flex;align-items:center;gap:12px;min-height:3.2vh;font-weight:800;letter-spacing:.08em;text-transform:uppercase;
+.serve{grid-row:4;grid-column:1;position:relative;z-index:1;display:flex;align-items:center;gap:12px;min-height:3.2vh;font-weight:800;letter-spacing:.08em;text-transform:uppercase;
   font-size:clamp(.85rem,2vh,1.3rem);opacity:0;transition:opacity .2s}
 .half.serving .serve{opacity:1}
 .ball{width:clamp(16px,2.6vh,28px);height:clamp(16px,2.6vh,28px);border-radius:50%;background:radial-gradient(circle at 35% 30%,#ffd2a8,var(--ball) 55%,#c94f00);
@@ -314,3 +314,12 @@ body.display .half:hover{filter:none}
 .display-wait{position:absolute;inset:0;z-index:30;display:grid;place-content:center;justify-items:center;gap:18px;background:var(--night);text-align:center}
 .display-wait svg{width:min(18vh,140px);height:min(18vh,140px);animation:hop 1.4s ease-in-out infinite}
 .display-wait p{margin:0;font-size:clamp(1.2rem,3.6vh,2.2rem);font-weight:800;color:var(--muted)}
+
+/* ---------- Switching the server, and redemption ---------- */
+.serve-take{grid-row:4;grid-column:1;position:relative;z-index:2;min-height:3.2vh;padding:.45em 1.1em;border-radius:999px;font-weight:900;font-stretch:112%;letter-spacing:.04em;
+  font-size:clamp(.85rem,2vh,1.3rem);background:rgba(10,15,31,.55);box-shadow:inset 0 0 0 2px var(--ball);color:#ffe2c8;animation:fade .25s ease}
+.serve-take:hover{background:var(--ball);color:#1b0c00}
+body.display .serve-take{display:none}
+.seg-help{flex-basis:100%;margin:6px 0 0;max-width:46ch}
+.callout.redeem{background:linear-gradient(90deg,#ff7a1f,#ff4d6d);color:#fff}
+.summary-games span.made{box-shadow:inset 0 0 0 2px var(--ball)}
