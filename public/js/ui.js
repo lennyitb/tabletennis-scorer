@@ -51,3 +51,36 @@ export function ago(t){
   if(s<86400) return `${Math.floor(s/3600)} h ago`;
   return new Date(t).toLocaleDateString(undefined,{month:'short',day:'numeric',year:new Date(t).getFullYear()===new Date().getFullYear()?undefined:'numeric'});
 }
+
+/* ---------- The shared sheet dialog (sign in, account, admin forms) ---------- */
+const sheetEl=()=>document.getElementById('sheet');
+let sheetLocked=false;
+export function openSheet(nodes,{locked=false}={}){
+  const d=sheetEl(); sheetLocked=locked;
+  d.replaceChildren(...[].concat(nodes).filter(n=>n!=null&&n!==false));
+  if(!d.open) d.showModal();
+  const f=d.querySelector('[autofocus]')||d.querySelector('input,select'); if(f) f.focus();
+  return d;
+}
+export function closeSheet(){ sheetLocked=false; const d=sheetEl(); if(d.open) d.close(); }
+// A forced password change can't be dismissed with Escape. Modules run after parsing, so the dialog exists.
+sheetEl().addEventListener('cancel',e=>{ if(sheetLocked) e.preventDefault(); });
+
+/* A form whose submit handler shows its error inline and keeps the button from double-firing. */
+export function sheetForm(children,onSubmit){
+  const err=h('p',{class:'form-error',role:'alert'});
+  const f=h('form',{class:'form'},children,err);
+  f.addEventListener('submit',async e=>{
+    e.preventDefault(); err.textContent='';
+    const btn=f.querySelector('button[type=submit]'); if(btn) btn.disabled=true;
+    try{ await onSubmit(Object.fromEntries(new FormData(f)),f); }
+    catch(x){ err.textContent=x.message||String(x); }
+    finally{ if(btn&&btn.isConnected) btn.disabled=false; }
+  });
+  return f;
+}
+export const field=(label,input)=>h('label',{class:'field'},h('span',{},label),input);
+export const fmtDay=ms=>new Date(ms).toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'});
+export const pct=(a,b)=>b?Math.round(100*a/b)+'%':'–';
+// replaceChildren, skipping the nulls that optional parts leave behind.
+export const fill=(el,...kids)=>el.replaceChildren(...kids.flat().filter(k=>k!=null&&k!==false));

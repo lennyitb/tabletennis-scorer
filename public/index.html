@@ -14,6 +14,16 @@
 </head>
 <body>
 
+<!-- ============ Top nav (pages only) ============ -->
+<nav class="topnav" id="topnav" aria-label="Main" hidden>
+  <a class="topnav-brand" href="#/"><svg viewBox="0 0 64 64" aria-hidden="true"><use href="#paddle"/></svg><span>Spinboard</span></a>
+  <a href="#/" data-nav="home">Play</a>
+  <a href="#/history" data-nav="history">History</a>
+  <a href="#/players" data-nav="players">Players</a>
+  <span class="topnav-gap"></span>
+  <button class="chip" id="acct-btn">Sign in</button>
+</nav>
+
 <!-- ============ Home ============ -->
 <main id="home" class="page" hidden>
   <div class="home-wrap">
@@ -127,11 +137,26 @@
 <!-- ============ History ============ -->
 <main id="history" class="page" hidden>
   <div class="home-wrap">
-    <div class="section-head"><a href="#/" class="link">← Spinboard</a></div>
     <h1 class="page-title">Match history</h1>
+    <fieldset class="seg filter" id="history-filter"><legend class="sr">Show</legend>
+      <label><input type="radio" name="hf" value="all" checked><span>All matches</span></label>
+      <label><input type="radio" name="hf" value="ranked"><span>Ranked only</span></label>
+    </fieldset>
     <ol class="match-list" id="history-list"></ol>
     <button class="btn btn-ghost" id="history-more" hidden>Load older</button>
   </div>
+</main>
+
+<main id="players" class="page" hidden>
+  <div class="home-wrap" id="players-body"></div>
+</main>
+
+<main id="player" class="page" hidden>
+  <div class="home-wrap" id="player-body"></div>
+</main>
+
+<main id="admin" class="page" hidden>
+  <div class="home-wrap" id="admin-body"></div>
 </main>
 
 <main id="match" class="page" hidden>
@@ -145,7 +170,17 @@
 <dialog id="new-dialog" class="sheet">
   <form method="dialog" id="new-form">
     <h2>New match</h2>
-    <div class="names">
+    <fieldset class="seg"><legend>Match</legend>
+      <label><input type="radio" name="kind" value="casual" checked><span>Casual</span></label>
+      <label><input type="radio" name="kind" value="ranked" id="kind-ranked"><span>Ranked</span></label>
+      <span class="seg-note" id="kind-note"></span>
+    </fieldset>
+    <div class="names" id="ranked-names" hidden>
+      <label><span>Player A</span><select name="pa"></select></label>
+      <span class="vs">vs</span>
+      <label><span>Player B</span><select name="pb"></select></label>
+    </div>
+    <div class="names" id="casual-names">
       <label><span>Player A</span><input name="a" maxlength="20" placeholder="Player A" autocomplete="off"></label>
       <span class="vs">vs</span>
       <label><span>Player B</span><input name="b" maxlength="20" placeholder="Player B" autocomplete="off"></label>
@@ -188,6 +223,8 @@
     <button class="btn btn-ball" id="pair-close">Done</button>
   </div>
 </dialog>
+
+<dialog id="sheet" class="sheet"></dialog>
 
 <dialog id="help-dialog" class="sheet">
   <h2>Keys</h2>

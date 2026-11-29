@@ -6,10 +6,12 @@ import {join, extname, dirname, resolve} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {createHash} from 'node:crypto';
 import {gzipSync} from 'node:zlib';
-import {openDb} from './db.js';
+import {openDb, tx, nameKey} from './db.js';
 import {HttpError, readJson} from './http.js';
 import {createTables} from './tables.js';
 import {Limiter} from './limiter.js';
+import * as auth from './auth.js';
+import {listMatches, getMatch, setVoid, leaderboard, playerStats} from './matches.js';
 
 const HERE=dirname(fileURLToPath(import.meta.url));
 export const PUBLIC=join(HERE,'..','public');
@@ -40,39 +42,169 @@ function loadStatic(dir){
 
 const MUTATING=new Set(['POST','PUT','PATCH','DELETE']);
 const int=v=>{const n=Number(v); return Number.isSafeInteger(n)?n:null;};
-const matchJson=r=>({id:r.id,names:JSON.parse(r.names),cfg:JSON.parse(r.config),games:JSON.parse(r.games),
-  gamesWon:JSON.parse(r.games_won),winner:r.winner,startedAt:r.started_at,finishedAt:r.finished_at});
+const cleanName=s=>typeof s==='string'?s.normalize('NFC').trim().replace(/\s+/g,' '):'';
+const validName=s=>s.length>=1&&s.length<=20&&!/[\p{Cc}\p{Cf}]/u.test(s);
 
-export function createApp({dbFile=':memory:',publicDir=PUBLIC,joinLimiter=new Limiter({perKey:20,global:40}),tables:tableOpts={}}={}){
+export function createApp({dbFile=':memory:',publicDir=PUBLIC,cookieSecure=false,limiter=new Limiter(),
+  joinLimiter=new Limiter({perKey:20,global:40}),tables:tableOpts={}}={}){
   const db=openDb(dbFile);
   const tables=createTables({db,joinLimiter,baseHeaders:BASE_HEADERS,...tableOpts});
   const files=loadStatic(publicDir);
+  const secure=req=>cookieSecure||req.headers['x-forwarded-proto']==='https';
+  const accountById=id=>db.prepare('SELECT a.*,p.name AS player_name FROM accounts a LEFT JOIN players p ON p.id=a.player_id WHERE a.id=?').get(id);
+  const playerJson=p=>({id:p.id,name:p.name,hidden:!!p.hidden,rating:p.rating});
+  const activeAdmins=except=>db.prepare('SELECT count(*) AS n FROM accounts WHERE is_admin=1 AND disabled=0 AND id<>?').get(except).n;
+  function checkPlayer(id){
+    if(id==null) return null;
+    if(!Number.isSafeInteger(id)||!db.prepare('SELECT 1 FROM players WHERE id=?').get(id)) throw new HttpError(422,'Unknown player');
+    return id;
+  }
 
+  /* Each handler gets {body, params, url, s (session), req, res} and returns JSON, or answers res itself. */
   const H={
+    getSession:({s})=>({account:auth.accountJson(s&&s.account)}),
+
+    async signIn({body,req}){
+      const {username,password}=body;
+      if(typeof username!=='string'||typeof password!=='string') throw new HttpError(400,'Enter a username and password');
+      const key=nameKey(username);
+      if(!limiter.allowed(key)) throw new HttpError(429,'Too many failed sign-ins. Try again in a few minutes.');
+      const a=db.prepare('SELECT * FROM accounts WHERE username_key=?').get(key);
+      const ok=a?await auth.verifyPassword(password,a.pw_hash):(await auth.verifyPassword(password,await auth.dummyHash()),false);
+      if(!ok||a.disabled){limiter.failed(key); throw new HttpError(401,'Wrong username or password');}
+      limiter.succeeded(key);
+      const token=auth.createSession(db,a.id);
+      return {status:200,body:{account:auth.accountJson(accountById(a.id))},headers:{'Set-Cookie':auth.sessionCookie(token,secure(req))}};
+    },
+
+    signOut({s,req}){
+      if(s) auth.endSession(db,s.tokenHash);
+      return {status:200,body:{ok:true},headers:{'Set-Cookie':auth.clearCookie(secure(req))}};
+    },
+
+    async changePassword({s,body}){
+      const {current,password}=body, a=s.account, key='pw:'+a.id;
+      if(!limiter.allowed(key)) throw new HttpError(429,'Too many wrong passwords. Try again in a few minutes.');
+      if(typeof current!=='string'||!await auth.verifyPassword(current,a.pw_hash)){limiter.failed(key); throw new HttpError(400,'Your current password is wrong');}
+      limiter.succeeded(key);
+      if(!auth.validPassword(password)) throw new HttpError(400,'Use at least 8 characters');
+      if(password===current) throw new HttpError(400,'Pick a password different from the current one');
+      db.prepare('UPDATE accounts SET pw_hash=?,must_change_pw=0 WHERE id=?').run(await auth.hashPassword(password),a.id);
+      auth.endSessions(db,a.id,s.tokenHash);
+      return {account:auth.accountJson(accountById(a.id))};
+    },
+
+    updateOwnAccount({s,body}){
+      if('playerId' in body) db.prepare('UPDATE accounts SET player_id=? WHERE id=?').run(checkPlayer(body.playerId),s.account.id);
+      return {account:auth.accountJson(accountById(s.account.id))};
+    },
+
+    listPlayers:()=>({players:db.prepare('SELECT * FROM players ORDER BY name COLLATE NOCASE').all().map(playerJson)}),
+
+    createPlayer({s,body}){
+      const name=cleanName(body.name);
+      if(!validName(name)) throw new HttpError(400,'Player names are 1 to 20 characters');
+      const clash=db.prepare('SELECT * FROM players WHERE name_key=?').get(nameKey(name));
+      if(clash) throw new HttpError(409,`${clash.name} is already on the roster`,{player:playerJson(clash)});
+      const {lastInsertRowid:id}=db.prepare('INSERT INTO players(name,name_key,created_at,created_by) VALUES (?,?,?,?)').run(name,nameKey(name),Date.now(),s.account.id);
+      return {status:201,body:{player:playerJson(db.prepare('SELECT * FROM players WHERE id=?').get(id))}};
+    },
+
+    updatePlayer({params:[id],body}){
+      const p=db.prepare('SELECT * FROM players WHERE id=?').get(+id);
+      if(!p) throw new HttpError(404,'No such player');
+      if('name' in body){
+        const name=cleanName(body.name);
+        if(!validName(name)) throw new HttpError(400,'Player names are 1 to 20 characters');
+        const clash=db.prepare('SELECT name FROM players WHERE name_key=? AND id<>?').get(nameKey(name),p.id);
+        if(clash) throw new HttpError(409,`${clash.name} is already on the roster`);
+        db.prepare('UPDATE players SET name=?,name_key=? WHERE id=?').run(name,nameKey(name),p.id);
+      }
+      if('hidden' in body) db.prepare('UPDATE players SET hidden=? WHERE id=?').run(body.hidden?1:0,p.id);
+      return {player:playerJson(db.prepare('SELECT * FROM players WHERE id=?').get(p.id))};
+    },
+
+    playerStats:({params:[id]})=>playerStats(db,+id),
+    leaderboard:()=>leaderboard(db),
+
+    listMatches({url}){
+      const q=url.searchParams, player=q.get('player')?int(q.get('player')):null;
+      const limit=Math.min(100,Math.max(1,int(q.get('limit'))||30));
+      return listMatches(db,{player,before:q.get('before'),limit,ranked:q.get('ranked')==='1'});
+    },
+    getMatch:({params:[id]})=>getMatch(db,id),
+    voidMatch:({params:[id],body})=>setVoid(db,id,body.void!==false),
+
+    listAccounts:()=>({accounts:db.prepare('SELECT a.*,p.name AS player_name FROM accounts a LEFT JOIN players p ON p.id=a.player_id ORDER BY a.username_key').all().map(auth.accountJson)}),
+
+    async createAccount({s,body}){
+      const username=typeof body.username==='string'?body.username.normalize('NFC').trim():'';
+      if(!auth.validUsername(username)) throw new HttpError(400,'Usernames are 2 to 32 letters, numbers, dots, dashes or underscores');
+      if(db.prepare('SELECT 1 FROM accounts WHERE username_key=?').get(nameKey(username))) throw new HttpError(409,'That username is taken');
+      const password=auth.tempPassword(), hash=await auth.hashPassword(password);
+      const id=tx(db,()=>{
+        let playerId=checkPlayer(body.playerId??null);
+        if(body.newPlayer){
+          const name=username.slice(0,20), existing=db.prepare('SELECT id FROM players WHERE name_key=?').get(nameKey(name));
+          playerId=existing?existing.id:Number(db.prepare('INSERT INTO players(name,name_key,created_at,created_by) VALUES (?,?,?,?)').run(name,nameKey(name),Date.now(),s.account.id).lastInsertRowid);
+        }
+        return db.prepare(`INSERT INTO accounts(username,username_key,pw_hash,is_admin,must_change_pw,player_id,created_at,created_by) VALUES (?,?,?,?,1,?,?,?)`)
+          .run(username,nameKey(username),hash,body.isAdmin?1:0,playerId,Date.now(),s.account.id).lastInsertRowid;
+      });
+      return {status:201,body:{account:auth.accountJson(accountById(Number(id))),password}};
+    },
+
+    async updateAccount({s,params:[id],body}){
+      const a=accountById(+id), me=s.account.id;
+      if(!a) throw new HttpError(404,'No such account');
+      const demote=body.isAdmin===false&&a.is_admin, disable=body.disabled===true&&!a.disabled;
+      if(disable&&a.id===me) throw new HttpError(400,"You can't disable your own account");
+      if(body.resetPassword&&a.id===me) throw new HttpError(400,'Change your own password from your account menu');
+      if((demote||disable)&&a.is_admin&&!activeAdmins(a.id)) throw new HttpError(409,'There has to be at least one active admin');
+      let password=null, hash=null;
+      if(body.resetPassword){password=auth.tempPassword(); hash=await auth.hashPassword(password);}
+      tx(db,()=>{
+        if(typeof body.isAdmin==='boolean') db.prepare('UPDATE accounts SET is_admin=? WHERE id=?').run(+body.isAdmin,a.id);
+        if(typeof body.disabled==='boolean') db.prepare('UPDATE accounts SET disabled=? WHERE id=?').run(+body.disabled,a.id);
+        if('playerId' in body) db.prepare('UPDATE accounts SET player_id=? WHERE id=?').run(checkPlayer(body.playerId),a.id);
+        if(hash) db.prepare('UPDATE accounts SET pw_hash=?,must_change_pw=1 WHERE id=?').run(hash,a.id);
+        if(disable||hash) auth.endSessions(db,a.id);
+      });
+      return {account:auth.accountJson(accountById(a.id)),...(password?{password}:{})};
+    },
+
     openTable:({body})=>tables.open(body),
     joinTable:({body})=>tables.join(body),
     tableEvents:({req,res,url})=>tables.events(req,res,url),
-    command:({body})=>tables.command(body),
-    listMatches({url}){
-      const q=url.searchParams, limit=Math.min(100,Math.max(1,int(q.get('limit'))||30)), before=(q.get('before')&&int(q.get('before')))||Number.MAX_SAFE_INTEGER;
-      const rows=db.prepare('SELECT * FROM matches WHERE finished_at<? ORDER BY finished_at DESC LIMIT ?').all(before,limit+1);
-      return {matches:rows.slice(0,limit).map(matchJson),more:rows.length>limit};
-    },
-    getMatch({params:[id]}){
-      const r=db.prepare('SELECT * FROM matches WHERE id=?').get(id);
-      if(!r) throw new HttpError(404,'No such match');
-      return {match:{...matchJson(r),log:r.log}};
-    },
+    command:({body,s})=>tables.command(body,s),
   };
 
+  // [method, path, handler, who may call it]
   const ROUTES=[
+    ['GET','/api/session',H.getSession],
+    ['POST','/api/session',H.signIn],
+    ['DELETE','/api/session',H.signOut],
+    ['POST','/api/account/password',H.changePassword,'account'],
+    ['PATCH','/api/account',H.updateOwnAccount,'account'],
+    ['GET','/api/players',H.listPlayers],
+    ['POST','/api/players',H.createPlayer,'account'],
+    ['PATCH',/^\/api\/players\/(\d+)$/,H.updatePlayer,'admin'],
+    ['GET',/^\/api\/players\/(\d+)\/stats$/,H.playerStats],
+    ['GET','/api/stats/leaderboard',H.leaderboard],
+    ['GET','/api/matches',H.listMatches],
+    ['GET',/^\/api\/matches\/([0-9a-f]{32})$/,H.getMatch],
+    ['POST',/^\/api\/matches\/([0-9a-f]{32})\/void$/,H.voidMatch,'admin'],
+    ['GET','/api/accounts',H.listAccounts,'admin'],
+    ['POST','/api/accounts',H.createAccount,'admin'],
+    ['PATCH',/^\/api\/accounts\/(\d+)$/,H.updateAccount,'admin'],
     ['POST','/api/tables',H.openTable],
     ['POST','/api/tables/join',H.joinTable],
     ['GET','/api/tables/events',H.tableEvents],
     ['POST','/api/tables/cmd',H.command],
-    ['GET','/api/matches',H.listMatches],
-    ['GET',/^\/api\/matches\/([0-9a-f]{32})$/,H.getMatch],
   ];
+  // Mutations still allowed while a temporary password is waiting to be changed. Scoring stays open;
+  // starting a ranked match checks for itself.
+  const DURING_PW_CHANGE=new Set([H.changePassword,H.signOut,H.openTable,H.joinTable,H.command]);
 
   // Browsers send Sec-Fetch-Site on every request; older ones and curl fall back to Origin vs Host.
   function checkOrigin(req){
@@ -92,14 +224,21 @@ export function createApp({dbFile=':memory:',publicDir=PUBLIC,joinLimiter=new Li
     if(!matches.length) throw new HttpError(404,'Not found');
     const hit=matches.find(([r])=>r[0]===req.method);
     if(!hit) throw new HttpError(405,'Method not allowed',{allow:matches.map(([r])=>r[0]).join(', ')});
-    const [[,,handler],m]=hit;
+    const [[,,handler,who],m]=hit;
     const mutating=MUTATING.has(req.method);
     if(mutating) checkOrigin(req);
     const body=mutating?await readJson(req):{};
     if(body===null||typeof body!=='object'||Array.isArray(body)) throw new HttpError(400,'Body must be a JSON object');
-    const out=await handler({req,res,url,body,params:m.slice(1)});
+    const s=auth.readSession(db,req);
+    const headers={};
+    if(s&&s.refreshed) headers['Set-Cookie']=auth.sessionCookie(s.token,secure(req));
+    if(who&&!s) throw new HttpError(401,'Sign in first');
+    if(who==='admin'&&!s.account.is_admin) throw new HttpError(403,'Admins only');
+    if(mutating&&s&&s.account.must_change_pw&&!DURING_PW_CHANGE.has(handler)) throw new HttpError(403,'Choose a new password first');
+    let out=await handler({req,res,url,body,s,params:m.slice(1)});
     if(res.headersSent) return;
-    send(res,200,JSON.stringify(out),'application/json',{'Cache-Control':'no-store'});
+    if(!out||!('status' in out&&'body' in out)) out={status:200,body:out};
+    send(res,out.status,JSON.stringify(out.body),'application/json',{...headers,...out.headers,'Cache-Control':'no-store'});
   }
 
   function send(res,status,body,type,headers={}){
@@ -140,8 +279,10 @@ export function createApp({dbFile=':memory:',publicDir=PUBLIC,joinLimiter=new Li
 if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href){
   const dataDir=process.env.DATA_DIR||join(HERE,'..','data');
   mkdirSync(dataDir,{recursive:true});
-  const app=createApp({dbFile:join(dataDir,'tabletennis.db')});
+  const app=createApp({dbFile:join(dataDir,'tabletennis.db'),cookieSecure:process.env.COOKIE_SECURE==='1'});
   const port=Number(process.env.PORT)||8080, host=process.env.HOST||'0.0.0.0';
   app.server.listen(port,host,()=>console.log(`Table tennis scorer on http://${host==='0.0.0.0'?'localhost':host}:${port}`));
+  const admins=app.db.prepare('SELECT count(*) AS n FROM accounts WHERE is_admin=1').get().n;
+  if(!admins) console.log('No admin account yet. Create one with: node server/cli.js create-admin <username>');
   for(const sig of ['SIGTERM','SIGINT']) process.on(sig,()=>{app.close(); process.exit(0);});
 }

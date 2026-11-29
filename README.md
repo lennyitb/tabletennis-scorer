@@ -20,6 +20,37 @@ Live at <https://lenny.zone/tabletennis/>.
 - History of finished matches, with a page per match
 - Coin toss for first serve
 
+## Players, ranked matches and stats
+
+Casual matches work for anyone: type two names and play. Signed-in account
+holders can also start **ranked** matches between two players from the roster.
+Ranked matches feed ratings and stats.
+
+| Role | Can |
+| --- | --- |
+| Player | Appear in ranked matches. A name on the roster, with no login |
+| Account holder | Sign in, start ranked matches with any players, add players |
+| Admin | Also create accounts, appoint or remove admins, reset passwords, disable accounts, void matches, rename or hide players |
+
+Nobody can sign themselves up. Admins create accounts and hand over a temporary
+password, which has to be changed at first sign-in. History and stats are public
+to anyone who can reach the app.
+
+- **Players** is a leaderboard sorted by an Elo rating (start 1500, K=32), with
+  matches, W–L, games, share of points won and recent form.
+- **Each player's page** has their rating over time, matches and games won,
+  points won overall, on serve and on return, deuce and deciding-game records,
+  comebacks (matches won after losing the first game), longest run of points,
+  the biggest deficit they've recovered to win a game, form, head-to-head records
+  against every opponent, and recent matches.
+- **Match pages** show each player's rating change. An admin can void a ranked
+  match there, which recalculates everyone's rating.
+- The server keeps the point-by-point log of every match and works everything out
+  by replaying it with the same rules the scoreboard uses. Undoing the last point
+  of a finished match takes it back out of history and ratings.
+- Phones paired to a ranked match can score it without signing in. The match
+  belongs to the account that started it on the scoreboard.
+
 ## Scoring
 
 **Keyboard** (on the scoreboard):
@@ -60,7 +91,13 @@ game. **⇄ Other end** mirrors the pads for someone standing at the far end.
 docker compose up -d --build
 ```
 
-Open <http://127.0.0.1:8080>. To use a different port or reach it from the LAN
+Then create the first admin. This prints a temporary password:
+
+```sh
+docker compose exec -T tabletennis-scorer node server/cli.js create-admin <username>
+```
+
+Open <http://127.0.0.1:8080> and sign in. To use a different port or reach it from the LAN
 without a proxy, copy `.env.example` to `.env` and edit it.
 
 Without Docker you need Node 22.13 or later, and nothing to install:
@@ -70,8 +107,18 @@ npm start
 npm test
 ```
 
-Data goes in `data/`, or wherever `DATA_DIR` points. Back it up with
-`node server/cli.js backup` (in Docker, prefix `docker compose exec -T tabletennis-scorer`).
+Data goes in `data/`, or wherever `DATA_DIR` points, as one SQLite file.
+
+### Admin commands
+
+| Command | Does |
+| --- | --- |
+| `node server/cli.js create-admin <username>` | Creates an admin with a temporary password |
+| `node server/cli.js reset-password <username>` | Issues a new temporary password, re-enables the account, and signs it out everywhere |
+| `node server/cli.js backup [file]` | Writes a consistent copy of the database |
+| `node server/cli.js rebuild` | Replays every ranked match and recalculates stats and ratings |
+
+In Docker, run each one with `docker compose exec -T tabletennis-scorer` in front.
 
 ## Behind a reverse proxy
 
@@ -79,7 +126,8 @@ Every path in the page is relative, including the API, so the app works under a
 subpath with no rewriting. See [`deploy/nginx.conf`](deploy/nginx.conf) for the
 `/tabletennis/` setup. The redirect from `/tabletennis` to `/tabletennis/`
 matters, since without the trailing slash the browser resolves `api/` against the
-parent path. The live stream sends a heartbeat every 25 seconds and turns off
+parent path. `X-Forwarded-Proto` lets the server mark the sign-in cookie `Secure`
+over HTTPS (or set `COOKIE_SECURE=1`). The live stream sends a heartbeat every 25 seconds and turns off
 proxy buffering itself with `X-Accel-Buffering: no`.
 
 ## CI and deploys
@@ -101,10 +149,12 @@ never deploys.
 | `public/js/remote.js` | The phone remote |
 | `public/js/api.js` | API calls and the live link to a table |
 | `public/js/summary.js`, `public/js/history.js` | Match summary and momentum chart; history pages |
+| `public/js/views/` | Sign-in and account, leaderboard and player pages, admin |
 | `public/js/qr.js` | QR encoder for the pairing link, from [darts-scorer](https://github.com/lennyitb/darts-scorer) |
 | `server/index.js` | HTTP server: static files, JSON API, `/healthz` |
-| `server/tables.js` | Tables, commands, live streams, and recording finished matches |
-| `server/db.js`, `server/cli.js` | SQLite schema; backup command |
+| `server/tables.js` | Tables, commands and live streams |
+| `server/matches.js` | Recording finished matches, history, voiding, Elo ratings, leaderboard and player stats |
+| `server/auth.js`, `server/db.js`, `server/cli.js` | Accounts and sessions, SQLite schema, admin commands |
 | `deploy/` | Webhook listener, its systemd unit, and the nginx snippet |
 | `test/` | `npm test`, using Node's built-in test runner |
 

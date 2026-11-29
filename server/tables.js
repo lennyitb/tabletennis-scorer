@@ -8,7 +8,8 @@
    server restart loses nothing and everyone just reconnects. Finished matches go to history. */
 import {randomBytes, randomInt, randomUUID, timingSafeEqual} from 'node:crypto';
 import {HttpError} from './http.js';
-import {replay, canAppend, normalizeConfig, normalizeNames, RuleError, RULES_VERSION} from '../public/js/scoring.js';
+import {replay, canAppend, normalizeConfig, normalizeNames, RuleError} from '../public/js/scoring.js';
+import {recordMatch} from './matches.js';
 
 const ALPHABET='ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 export const CODE=/^[A-HJKMNP-Z2-9]{4}$/;
@@ -32,7 +33,7 @@ export function createTables({db,joinLimiter,baseHeaders={},maxTables=200,maxPho
     return t;
   }
 
-  const stateJson=t=>JSON.stringify({matchId:t.matchId,cfg:t.cfg,names:t.names,log:t.log,rev:t.rev,flip:t.flip,startedAt:t.startedAt});
+  const stateJson=t=>JSON.stringify({matchId:t.matchId,cfg:t.cfg,names:t.names,players:t.players,createdBy:t.createdBy,log:t.log,rev:t.rev,flip:t.flip,startedAt:t.startedAt});
   function save(t){
     t.updatedAt=Date.now();
     db.prepare('UPDATE tables SET state=?,key=?,updated_at=? WHERE code=?').run(stateJson(t),t.key,t.updatedAt,t.code);
@@ -45,7 +46,7 @@ export function createTables({db,joinLimiter,baseHeaders={},maxTables=200,maxPho
     return role?{t,role}:{};
   }
 
-  const view=t=>({code:t.code,matchId:t.matchId,cfg:t.cfg,names:t.names,log:t.log,rev:t.rev,flip:t.flip,startedAt:t.startedAt});
+  const view=t=>({code:t.code,matchId:t.matchId,cfg:t.cfg,names:t.names,players:t.players||null,ranked:!!t.players,log:t.log,rev:t.rev,flip:t.flip,startedAt:t.startedAt});
   function write(res,msg){
     if(res.writableEnded) return;
     if(res.writableLength>1<<20) return res.destroy();
@@ -59,20 +60,20 @@ export function createTables({db,joinLimiter,baseHeaders={},maxTables=200,maxPho
     everyone(t).forEach(r=>write(r,msg));
   }
 
-  function newMatch(t,cfg,names){
+  // players: [idA, idB] from the roster for a ranked match (names then come from the roster), or null.
+  function newMatch(t,cfg,names,players=null,createdBy=null){
     t.matchId=randomUUID().replace(/-/g,''); t.cfg=normalizeConfig(cfg); t.names=normalizeNames(names);
-    t.log=''; t.startedAt=Date.now();
+    t.players=players; t.createdBy=createdBy; t.log=''; t.startedAt=Date.now();
   }
 
-  // Finished matches are written to history; one that undo un-finishes is taken back out.
-  function record(t){
-    const s=replay(t.cfg,t.log);
-    if(s.phase!=='matchOver'){ db.prepare('DELETE FROM matches WHERE id=?').run(t.matchId); return; }
-    db.prepare(`INSERT INTO matches(id,table_code,names,config,log,rules_version,games,games_won,winner,started_at,finished_at)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET names=excluded.names,log=excluded.log,games=excluded.games,
-      games_won=excluded.games_won,winner=excluded.winner,finished_at=excluded.finished_at`)
-      .run(t.matchId,t.code,JSON.stringify(t.names),JSON.stringify(t.cfg),t.log,RULES_VERSION,JSON.stringify(s.games),
-        JSON.stringify(s.gamesWon),s.winner,t.startedAt,Date.now());
+  // A ranked match needs a signed-in account and two different visible players from the roster.
+  function rosterPair(ids,s){
+    if(!s) throw new HttpError(401,'Sign in to start a ranked match');
+    if(s.account.must_change_pw) throw new HttpError(403,'Choose a new password first');
+    if(!Array.isArray(ids)||ids.length!==2||!ids.every(Number.isSafeInteger)||ids[0]===ids[1]) throw new HttpError(400,'A ranked match needs two different players');
+    const rows=ids.map(id=>db.prepare('SELECT id,name,hidden FROM players WHERE id=?').get(id));
+    if(rows.some(r=>!r||r.hidden)) throw new HttpError(422,'Unknown player');
+    return rows.map(r=>r.name);
   }
 
   function evict(){
@@ -135,7 +136,7 @@ export function createTables({db,joinLimiter,baseHeaders={},maxTables=200,maxPho
   const HOST_ONLY=new Set(['new','rotate']);
   /* POST api/tables/cmd {code, k, rev, cmd}: answers with the new view, or 409 and the current
      one when the command was made against an older revision. */
-  function command(body={}){
+  function command(body={},s=null){
     const {t,role}=lookup(body.code,body.k);
     if(!t) throw new HttpError(404,"That table isn't open any more");
     const cmd=body.cmd;
@@ -159,9 +160,11 @@ export function createTables({db,joinLimiter,baseHeaders={},maxTables=200,maxPho
         t.log+='n'; break;
       case 'rematch':
         if(state.phase!=='matchOver') nope('The match is still going');
-        newMatch(t,{...t.cfg,firstServer:1-t.cfg.firstServer},t.names); break;
+        newMatch(t,{...t.cfg,firstServer:1-t.cfg.firstServer},t.names,t.players,t.createdBy); break;
       case 'new':
-        newMatch(t,cmd.cfg,cmd.names); t.flip=false; break;
+        if(cmd.players!=null) newMatch(t,cmd.cfg,rosterPair(cmd.players,s),cmd.players,s.account.id);
+        else newMatch(t,cmd.cfg,cmd.names);
+        t.flip=false; break;
       case 'flip':
         t.flip=!t.flip; break;
       case 'rotate':{
@@ -176,7 +179,7 @@ export function createTables({db,joinLimiter,baseHeaders={},maxTables=200,maxPho
     try{ replay(t.cfg,t.log); }catch(e){ if(e instanceof RuleError) nope(e.message); throw e; }
     t.rev++;
     save(t);
-    if(['point','undo','next','new','rematch'].includes(cmd.type)) record(t);
+    if(['point','undo','next'].includes(cmd.type)) recordMatch(db,t);
     broadcast(t);
     return {view:view(t),...extra};
   }

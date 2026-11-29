@@ -1,7 +1,9 @@
 /* The scoreboard: the big screen at the table. It owns the table (hostKey), scores from the
    keyboard, clickers and clicks, and shows the pairing QR code for phones. */
 import {replay, normalizeConfig} from './scoring.js';
-import {TableLink, openTable} from './api.js';
+import {TableLink, openTable, session, onSession, getPlayers} from './api.js';
+import {openSignIn} from './views/account.js';
+import {addPlayerSheet} from './views/players.js';
 import {$, $$, h, svg, toast, store, keepAwake} from './ui.js';
 import {qrSvg} from './qr.js';
 import {summary} from './summary.js';
@@ -35,7 +37,15 @@ export function initBoard(){
   $('#new-cancel').addEventListener('click',()=>el.newDialog.close());
   $('#toss-btn').addEventListener('click',toss);
   el.newForm.addEventListener('submit',startNew);
-  el.newForm.addEventListener('input',e=>{ if(e.target.name==='a'||e.target.name==='b') labelFirst(); });
+  el.newForm.addEventListener('input',e=>{ if(['a','b'].includes(e.target.name)) labelFirst(); });
+  el.newForm.addEventListener('change',e=>{
+    if(e.target.name==='kind') showKind();
+    if(e.target.name==='pa'||e.target.name==='pb'){
+      if(e.target.value==='new') addPlayerSheet(async p=>{ await fillRoster(); e.target.value=String(p.id); labelFirst(); });
+      else labelFirst();
+    }
+  });
+  onSession(()=>{ if(el.newDialog.open) showKind(); });
   document.addEventListener('keydown',onKey);
 }
 
@@ -135,7 +145,7 @@ function render(){
     $('.serve-label',half).textContent=serving?(state.serveLeft>1?`Serve · ${state.serveLeft} left`:'Serve · last'):'';
     half.setAttribute('aria-label',`${name(p)}: ${sc}${serving?', serving':''}`);
   });
-  el.meta.replaceChildren(h('b',{},`Game ${state.game+1}`),` · best of ${view.cfg.bestOf} · to ${view.cfg.points}`);
+  el.meta.replaceChildren(h('b',{},`Game ${state.game+1}`),` · best of ${view.cfg.bestOf} · to ${view.cfg.points}`,view.ranked?h('span',{class:'badge'},'Ranked'):null);
   renderStrip(); renderCallout(); renderOverlay();
 }
 
@@ -207,31 +217,72 @@ function renderPair(){
 function openPair(){ if(!creds) return; el.pairDialog.showModal(); renderPair(); }
 
 /* ---------- New match ---------- */
+const isRanked=()=>el.newForm.elements.kind.value==='ranked';
 function labelFirst(){
   const f=el.newForm.elements;
-  $('#first-a').textContent=f.a.value.trim()||'Player A';
-  $('#first-b').textContent=f.b.value.trim()||'Player B';
+  const label=(sel,inp,def)=>isRanked()?(sel.selectedOptions[0]&&sel.value&&sel.value!=='new'?sel.selectedOptions[0].textContent:def):(inp.value.trim()||def);
+  $('#first-a').textContent=label(f.pa,f.a,'Player A');
+  $('#first-b').textContent=label(f.pb,f.b,'Player B');
 }
-function openNew(){
+let roster=[];
+async function fillRoster(){
+  roster=(await getPlayers()).filter(p=>!p.hidden);
+  const f=el.newForm.elements;
+  for(const sel of [f.pa,f.pb]){
+    const keep=sel.value;
+    sel.replaceChildren(h('option',{value:''},'Choose a player'),...roster.map(p=>h('option',{value:p.id},p.name)),h('option',{value:'new'},'+ New player…'));
+    if(keep&&keep!=='new') sel.value=keep;
+  }
+}
+// Ranked needs a signed-in account (any visitor can still play casual matches).
+function showKind(){
+  const f=el.newForm.elements, a=session.account, can=!!a&&!a.mustChangePw;
+  $('#kind-ranked').disabled=!can;
+  if(!can&&isRanked()) f.kind.value='casual';
+  const note=$('#kind-note');
+  note.replaceChildren(...(can?[h('span',{class:'muted small'},`as ${a.username}`)]
+    :[h('button',{type:'button',class:'link-btn',onclick:()=>openSignIn()},'Sign in'),h('span',{class:'muted small'},' to play ranked')]));
+  $('#ranked-names').hidden=!isRanked(); $('#casual-names').hidden=isRanked();
+  labelFirst();
+}
+async function openNew(){
   if(!view) return;
   const f=el.newForm.elements;
   f.a.value=view.names[0]; f.b.value=view.names[1];
   f.points.value=String(view.cfg.points); f.bestOf.value=String(view.cfg.bestOf); f.first.value=String(view.cfg.firstServer);
-  labelFirst();
+  f.kind.value=view.ranked&&session.account?'ranked':'casual';
+  showKind();
   el.newDialog.showModal();
-  f.a.select();
+  if(!isRanked()) f.a.select();
+  try{
+    await fillRoster();
+    if(view.players){ f.pa.value=String(view.players[0]); f.pb.value=String(view.players[1]); }
+    else if(session.account&&session.account.playerId) f.pa.value=String(session.account.playerId);
+    labelFirst();
+  }catch(e){}
 }
 function toss(){
   const b=$('#toss-btn'), f=el.newForm.elements;
   b.classList.remove('spin'); void b.offsetWidth; b.classList.add('spin');
   const pick=crypto.getRandomValues(new Uint8Array(1))[0]&1;
-  setTimeout(()=>{ f.first.value=String(pick); b.textContent=`Toss: ${pick?f.b.value.trim()||'Player B':f.a.value.trim()||'Player A'}`; },600);
+  setTimeout(()=>{ f.first.value=String(pick); b.textContent=`Toss: ${$(pick?'#first-b':'#first-a').textContent}`; },600);
 }
-function startNew(e){
+async function startNew(e){
   e.preventDefault();
   const f=el.newForm.elements;
-  const names=[f.a.value,f.b.value], cfg=normalizeConfig({points:+f.points.value,bestOf:+f.bestOf.value,firstServer:+f.first.value});
-  store.set('names',names); store.set('cfg',cfg);
+  const cfg=normalizeConfig({points:+f.points.value,bestOf:+f.bestOf.value,firstServer:+f.first.value});
+  store.set('cfg',cfg);
+  let cmd;
+  if(isRanked()){
+    const pa=+f.pa.value, pb=+f.pb.value;
+    if(!pa||!pb) return toast(el.toast,'Choose both players',{bad:true});
+    if(pa===pb) return toast(el.toast,'Choose two different players',{bad:true});
+    cmd={type:'new',cfg,players:[pa,pb]};
+  }else{
+    const names=[f.a.value,f.b.value];
+    store.set('names',names);
+    cmd={type:'new',cfg,names};
+  }
   el.newDialog.close(); $('#toss-btn').textContent='Toss';
-  send({type:'new',cfg,names});
+  send(cmd);
 }

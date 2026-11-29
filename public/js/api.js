@@ -14,11 +14,29 @@ async function call(method,path,body){
   if(!r.ok) throw new ApiError(r.status,data);
   return data;
 }
-export const api={get:p=>call('GET',p),post:(p,b)=>call('POST',p,b||{})};
+export const api={get:p=>call('GET',p),post:(p,b)=>call('POST',p,b||{}),patch:(p,b)=>call('PATCH',p,b||{}),del:p=>call('DELETE',p,{})};
+
+/* ---------- Session: who is signed in on this browser ---------- */
+export const session={account:null,loaded:false};
+const listeners=new Set();
+export const onSession=fn=>{listeners.add(fn); if(session.loaded) fn(session);};
+function setAccount(a){ session.account=a||null; session.loaded=true; listeners.forEach(fn=>fn(session)); return session.account; }
+export async function loadSession(){
+  try{ setAccount((await api.get('api/session')).account); }catch(e){ setAccount(null); }
+}
+export const signIn=async(username,password)=>setAccount((await api.post('api/session',{username,password})).account);
+export const signOut=async()=>{ await api.del('api/session'); setAccount(null); };
+export const changePassword=async(current,password)=>setAccount((await api.post('api/account/password',{current,password})).account);
+export const setMyPlayer=async playerId=>setAccount((await api.patch('api/account',{playerId})).account);
 
 export const openTable=body=>api.post('api/tables',body);
 export const joinTable=code=>api.post('api/tables/join',{code});
-export const listMatches=(before)=>api.get('api/matches'+(before?`?before=${before}`:''));
+export function listMatches({before=null,player=null,ranked=false,limit=null}={}){
+  const q=new URLSearchParams();
+  if(before) q.set('before',before); if(player!=null) q.set('player',player); if(ranked) q.set('ranked','1'); if(limit) q.set('limit',limit);
+  return api.get('api/matches'+(q.size?'?'+q:''));
+}
+export const getPlayers=()=>api.get('api/players').then(r=>r.players);
 export const getMatch=id=>api.get(`api/matches/${encodeURIComponent(id)}`);
 
 /* Holds the newest view of a table. Commands go out one at a time, each against the revision
