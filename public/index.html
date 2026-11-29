@@ -68,6 +68,7 @@
     <div class="board-meta" id="board-meta"></div>
     <div class="board-tools">
       <button class="chip" id="pair-btn" title="Pair a phone (P)"><span class="dot" id="link-dot"></span><span id="pair-label">Pair phone</span></button>
+      <button class="chip" id="cast-btn" title="Show this scoreboard on a Chromecast (admins only)" hidden><span class="cast-icon" aria-hidden="true"></span><span id="cast-label">Cast</span></button>
       <button class="icon-btn" id="new-btn" title="New match (N)">New</button>
       <button class="icon-btn" id="help-btn" title="Keys (?)">?</button>
       <button class="icon-btn" id="fs-btn" title="Full screen (F)">⤢</button>
@@ -91,6 +92,12 @@
       <div class="serve"><span class="ball"></span><span class="serve-label"></span></div>
     </section>
     <div class="callout" id="callout" hidden></div>
+  </div>
+
+  <div class="display-join" id="display-join" hidden></div>
+  <div class="display-wait" id="display-wait" hidden>
+    <svg viewBox="0 0 64 64" aria-hidden="true"><use href="#paddle"/></svg>
+    <p id="display-wait-msg">Waiting for the scoreboard…</p>
   </div>
 
   <footer class="ticker">

@@ -4,7 +4,9 @@
    phones tapping the same rally only count it once.
 
    A table has two keys. The scoreboard holds hostKey and can do anything; phones hold key and
-   can score, undo, start the next game and call a rematch. Tables are saved in SQLite, so a
+   can score, undo, start the next game and call a rematch. An admin signed in on the scoreboard
+   can also mint a display key: a view-only link for a TV or Chromecast, which can watch the
+   score but never change it. Tables are saved in SQLite, so a
    server restart loses nothing and everyone just reconnects. Finished matches go to history. */
 import {randomBytes, randomInt, randomUUID, timingSafeEqual} from 'node:crypto';
 import {HttpError} from './http.js';
@@ -28,12 +30,12 @@ export function createTables({db,joinLimiter,baseHeaders={},maxTables=200,maxPho
     if(live.has(code)) return live.get(code);
     const row=db.prepare('SELECT * FROM tables WHERE code=?').get(code);
     if(!row) return null;
-    const t={code,hostKey:row.host_key,key:row.key,...JSON.parse(row.state),host:new Set(),phones:new Set()};
+    const t={code,hostKey:row.host_key,key:row.key,...JSON.parse(row.state),host:new Set(),phones:new Set(),displays:new Set()};
     live.set(code,t);
     return t;
   }
 
-  const stateJson=t=>JSON.stringify({matchId:t.matchId,cfg:t.cfg,names:t.names,players:t.players,createdBy:t.createdBy,log:t.log,rev:t.rev,flip:t.flip,startedAt:t.startedAt});
+  const stateJson=t=>JSON.stringify({displayKey:t.displayKey||null,matchId:t.matchId,cfg:t.cfg,names:t.names,players:t.players,createdBy:t.createdBy,log:t.log,rev:t.rev,flip:t.flip,startedAt:t.startedAt});
   function save(t){
     t.updatedAt=Date.now();
     db.prepare('UPDATE tables SET state=?,key=?,updated_at=? WHERE code=?').run(stateJson(t),t.key,t.updatedAt,t.code);
@@ -42,7 +44,7 @@ export function createTables({db,joinLimiter,baseHeaders={},maxTables=200,maxPho
   // A wrong key looks exactly like a missing table, so nothing tells anyone which codes are in use.
   function lookup(code,k){
     const t=load(code);
-    const role=!t?null:same(k,t.hostKey)?'host':same(k,t.key)?'phone':null;
+    const role=!t?null:same(k,t.hostKey)?'host':same(k,t.key)?'phone':t.displayKey&&same(k,t.displayKey)?'display':null;
     return role?{t,role}:{};
   }
 
@@ -53,8 +55,8 @@ export function createTables({db,joinLimiter,baseHeaders={},maxTables=200,maxPho
     res.write(`data: ${typeof msg==='string'?msg:JSON.stringify(msg)}\n\n`);
   }
   const end=(res,msg)=>{if(msg) write(res,msg); res.end();};
-  const everyone=t=>[...t.host,...t.phones];
-  const presence=t=>({type:'presence',phones:t.phones.size,host:t.host.size>0});
+  const everyone=t=>[...t.host,...t.phones,...t.displays];
+  const presence=t=>({type:'presence',phones:t.phones.size,host:t.host.size>0,displays:t.displays.size});
   function broadcast(t){
     const msg=JSON.stringify({type:'state',view:view(t)});
     everyone(t).forEach(r=>write(r,msg));
@@ -102,7 +104,7 @@ export function createTables({db,joinLimiter,baseHeaders={},maxTables=200,maxPho
     let code;
     do code=Array.from({length:4},()=>ALPHABET[randomInt(ALPHABET.length)]).join(''); while(load(code));
     const now=Date.now();
-    const t={code,hostKey:newKey(),key:newKey(),rev:0,flip:false,host:new Set(),phones:new Set()};
+    const t={code,hostKey:newKey(),key:newKey(),rev:0,flip:false,host:new Set(),phones:new Set(),displays:new Set()};
     newMatch(t,body.cfg,body.names);
     db.prepare('INSERT INTO tables(code,host_key,key,state,created_at,updated_at) VALUES (?,?,?,?,?,?)').run(code,t.hostKey,t.key,stateJson(t),now,now);
     live.set(code,t);
@@ -125,7 +127,7 @@ export function createTables({db,joinLimiter,baseHeaders={},maxTables=200,maxPho
     const {t,role}=lookup(url.searchParams.get('code'),url.searchParams.get('k'));
     if(!t) return end(res,{type:'gone'});
     if(role==='phone'&&t.phones.size>=maxPhones) return end(res,{type:'full'});
-    const set=role==='host'?t.host:t.phones;
+    const set=role==='host'?t.host:role==='display'?t.displays:t.phones;
     set.add(res);
     write(res,{type:'hello',role});
     write(res,{type:'state',view:view(t)});
@@ -133,7 +135,15 @@ export function createTables({db,joinLimiter,baseHeaders={},maxTables=200,maxPho
     res.on('close',()=>{ if(set.delete(res)){ const p=JSON.stringify(presence(t)); everyone(t).forEach(r=>write(r,p)); } });
   }
 
-  const HOST_ONLY=new Set(['new','rotate']);
+  const HOST_ONLY=new Set(['new','rotate','display','stopDisplay']);
+  // Casting is for admins only: the display link shows the table to anyone who has it.
+  const NO_REV=new Set(['flip','rotate','display','stopDisplay']);
+  function requireAdmin(s){
+    if(!s) throw new HttpError(401,'Sign in as an admin to cast');
+    if(!s.account.is_admin) throw new HttpError(403,'Only admins can cast the scoreboard');
+    if(s.account.must_change_pw) throw new HttpError(403,'Choose a new password first');
+  }
+  const endDisplays=t=>{ t.displays.forEach(r=>end(r,{type:'closed'})); t.displays.clear(); };
   /* POST api/tables/cmd {code, k, rev, cmd}: answers with the new view, or 409 and the current
      one when the command was made against an older revision. */
   function command(body={},s=null){
@@ -141,8 +151,9 @@ export function createTables({db,joinLimiter,baseHeaders={},maxTables=200,maxPho
     if(!t) throw new HttpError(404,"That table isn't open any more");
     const cmd=body.cmd;
     if(!plain(cmd)||typeof cmd.type!=='string') throw new HttpError(400,'cmd must be an object with a type');
+    if(role==='display') throw new HttpError(403,'A display can only watch');
     if(HOST_ONLY.has(cmd.type)&&role!=='host') throw new HttpError(403,'Only the scoreboard can do that');
-    if(cmd.type!=='flip'&&cmd.type!=='rotate'&&body.rev!==t.rev) throw new HttpError(409,'The score changed. Try again.',{view:view(t)});
+    if(!NO_REV.has(cmd.type)&&body.rev!==t.rev) throw new HttpError(409,'The score changed. Try again.',{view:view(t)});
     const state=replay(t.cfg,t.log);
     const nope=m=>{throw new HttpError(422,m,{view:view(t)});};
     let extra={};
@@ -174,6 +185,17 @@ export function createTables({db,joinLimiter,baseHeaders={},maxTables=200,maxPho
         const p=JSON.stringify(presence(t)); t.host.forEach(r=>write(r,p));
         extra={key:t.key}; break;
       }
+      case 'display':
+        // Reuses the current display key, so a cast that drops can pick up again.
+        requireAdmin(s);
+        if(!t.displayKey){ t.displayKey=newKey(); save(t); }
+        return {view:view(t),displayKey:t.displayKey};
+      case 'stopDisplay':
+        // Revokes the display link and ends every stream using it. Neither changes the score,
+        // so neither bumps the revision a phone might be scoring against.
+        requireAdmin(s);
+        t.displayKey=null; endDisplays(t); save(t);
+        return {view:view(t)};
       default: throw new HttpError(400,'Unknown command');
     }
     try{ replay(t.cfg,t.log); }catch(e){ if(e instanceof RuleError) nope(e.message); throw e; }

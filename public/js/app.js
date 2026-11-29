@@ -1,9 +1,11 @@
 /* Hash router: #/ home, #/board scoreboard, #/remote[/CODE/KEY] phone remote, #/history,
-   #/match/ID, #/players, #/player/ID and #/admin. The phone key rides in the fragment, so it
+   #/match/ID, #/players, #/player/ID, #/admin, and #/display/CODE/KEY (a view-only scoreboard
+   for a TV). ?receiver is the same view running on a Chromecast as a Cast receiver. The phone key rides in the fragment, so it
    never reaches server logs. */
 import {$, $$, h} from './ui.js';
 import {joinTable, session, onSession, loadSession} from './api.js';
-import {initBoard, showBoard, hideBoard} from './board.js';
+import {initBoard, showBoard, hideBoard, showDisplay} from './board.js';
+import {isReceiver, startReceiver} from './cast.js';
 import {initRemote, showRemote, hideRemote} from './remote.js';
 import {renderRecent, renderHistory, renderMatch} from './history.js';
 import {renderLeaderboard, renderPlayer} from './views/players.js';
@@ -16,17 +18,21 @@ let current=null, parts=[];
 
 async function route(){
   parts=location.hash.replace(/^#\/?/,'').split('/').filter(Boolean);
+  if(parts[0]==='display'){ showOnly('board'); return showDisplay(String(parts[1]||'').toUpperCase(),parts[2]||''); }
   const page=pages.includes(parts[0])?parts[0]:'home';
   if(current==='board'&&page!=='board') hideBoard();
   if(current==='remote'&&page!=='remote') hideRemote();
-  pages.forEach(p=>{$('#'+p).hidden=p!==page;});
-  $('#topnav').hidden=page==='board'||page==='remote';
+  showOnly(page);
   $$('#topnav [data-nav]').forEach(a=>a.toggleAttribute('aria-current',a.dataset.nav===NAV[page]));
   current=page;
   document.title=page==='board'?'Scoreboard · Spinboard':page==='remote'?'Remote · Spinboard':'Spinboard · table tennis scorer';
   if(page!=='board'&&page!=='remote') window.scrollTo(0,0);
   try{ await render(page); }
   catch(e){ const box=$(`#${page} .home-wrap`); if(box) box.replaceChildren(h('p',{class:'form-error'},e.status===404?'Not found.':e.message)); }
+}
+function showOnly(page){
+  pages.forEach(p=>{$('#'+p).hidden=p!==page;});
+  $('#topnav').hidden=page==='board'||page==='remote';
 }
 function render(page){
   if(page==='home') return renderRecent();
@@ -65,6 +71,13 @@ onSession(s=>{
 
 initBoard();
 initRemote();
-window.addEventListener('hashchange',route);
-loadSession();
-route();
+if(isReceiver()){
+  // On the Chromecast: show the board's waiting screen until the scoreboard sends a table.
+  showOnly('board');
+  showDisplay(null,null,{waiting:'Waiting for the scoreboard…'});
+  startReceiver((code,key)=>showDisplay(code,key)).catch(e=>showDisplay(null,null,{waiting:e.message}));
+}else{
+  window.addEventListener('hashchange',route);
+  loadSession();
+  route();
+}

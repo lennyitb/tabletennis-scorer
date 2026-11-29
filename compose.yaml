@@ -12,6 +12,9 @@ services:
       # Set to 1 when the app is only reached over HTTPS and the proxy doesn't
       # send X-Forwarded-Proto, so the sign-in cookie is marked Secure.
       COOKIE_SECURE: ${COOKIE_SECURE:-0}
+      # Google Cast app ID of a Custom Web Receiver pointed at <app URL>/?receiver.
+      # Optional: without it, casting goes through Chrome's own tab casting.
+      CAST_APP_ID: ${CAST_APP_ID:-}
     volumes:
       # Open tables, matches, players and accounts (SQLite). Back it up with: node server/cli.js backup
       - tabletennis-data:/data

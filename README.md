@@ -85,6 +85,36 @@ game. **⇄ Other end** mirrors the pads for someone standing at the far end.
 - The QR link carries the phone key after `#`, so it never reaches server logs.
 - Over HTTPS, the scoreboard and phones keep their screens awake.
 
+## Casting to a Chromecast
+
+Admins can put the scoreboard on a TV: sign in on the scoreboard and press
+**Cast**. The scoreboard asks the server for a view-only display link (it can
+watch the score but never change it), then casts it. The TV shows the
+scoreboard with no buttons, plus the table code so people can join from their
+phones. Press **Casting** again to stop: that revokes the link and the TV shows
+that casting stopped. Only admins can create a display link, and the server
+enforces that.
+
+There are two ways it casts:
+
+- **Built in, nothing to set up:** Chrome's Presentation API opens the display
+  link in a hidden tab on the computer and streams it to the Chromecast, the same
+  way as Chrome's own *Cast tab*. The computer has to stay awake with Chrome open.
+- **Spinboard running on the Chromecast itself (recommended):** register a
+  *Custom Web Receiver* in the [Google Cast SDK Developer
+  Console](https://cast.google.com/publish) with the receiver URL
+  `https://<your host>/<path>/?receiver` (here
+  `https://lenny.zone/tabletennis/?receiver`), and set `CAST_APP_ID` in `.env` to
+  the app ID it gives you. While the app is unpublished, it only runs on
+  Chromecasts whose serial numbers you add in the console. The Chromecast then
+  loads Spinboard and streams the score straight from the server, so the
+  computer can sleep. If the Cast library can't load, the button falls back to
+  built-in casting.
+
+Casting needs Chrome or Edge on a computer, or Chrome on Android, on the same
+network as the Chromecast. A display link also opens in any browser at
+`#/display/CODE/KEY` while it's live.
+
 ## Run it
 
 ```sh
@@ -148,6 +178,7 @@ never deploys.
 | `public/js/board.js` | Scoreboard, keyboard, new-match and pairing sheets |
 | `public/js/remote.js` | The phone remote |
 | `public/js/api.js` | API calls and the live link to a table |
+| `public/js/cast.js` | Casting: Cast SDK sender, Presentation API fallback, and the receiver on the Chromecast |
 | `public/js/summary.js`, `public/js/history.js` | Match summary and momentum chart; history pages |
 | `public/js/views/` | Sign-in and account, leaderboard and player pages, admin |
 | `public/js/qr.js` | QR encoder for the pairing link, from [darts-scorer](https://github.com/lennyitb/darts-scorer) |

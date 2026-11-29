@@ -108,3 +108,41 @@ test('undo after a ranked match ends takes it back out of the ratings', async()=
   const st=(await req('GET',`/api/players/${a.id}/stats`)).body;
   assert.equal(st.player.rating,1500); assert.equal(st.totals.matches,0);
 });
+
+test('casting: only an admin on the scoreboard gets a display key, and a display can only watch', async()=>{
+  const {body:t}=await req('POST','/api/tables',{});
+  const cmd=(k,c,cookie,rev=0)=>req('POST','/api/tables/cmd',{code:t.code,k,rev,cmd:c},cookie);
+  assert.equal((await cmd(t.hostKey,{type:'display'})).status,401);
+  assert.equal((await cmd(t.key,{type:'display'},admin)).status,403);
+  const c=await req('POST','/api/accounts',{username:'notadmin'},admin);
+  const plain=await signIn('notadmin',c.body.password);
+  await req('POST','/api/account/password',{current:c.body.password,password:'plain pass 1'},plain);
+  assert.equal((await cmd(t.hostKey,{type:'display'},plain)).status,403);
+
+  const r=await cmd(t.hostKey,{type:'display'},admin);
+  assert.equal(r.status,200); assert.match(r.body.displayKey,/^[\w-]{16}$/);
+  assert.equal(r.body.view.rev,0);                                  // casting doesn't disturb scoring
+  assert.equal((await cmd(t.hostKey,{type:'display'},admin)).body.displayKey,r.body.displayKey);
+  assert.equal((await cmd(r.body.displayKey,{type:'point',player:0})).status,403);
+  assert.equal((await req('POST','/api/tables/join',{code:t.code})).body.key,t.key);   // and isn't a phone key
+
+  const res=await fetch(`${base}/api/tables/events?code=${t.code}&k=${r.body.displayKey}`);
+  const reader=res.body.getReader(); let text='';
+  while(!text.includes('"type":"state"')) text+=new TextDecoder().decode((await reader.read()).value);
+  assert.match(text,/"role":"display"/);
+  assert.equal((await cmd(t.hostKey,{type:'stopDisplay'},admin)).status,200);
+  for(;;){ const {value,done}=await reader.read(); if(done) break; text+=new TextDecoder().decode(value); }
+  assert.match(text,/"type":"closed"/);
+  assert.equal((await cmd(r.body.displayKey,{type:'undo'})).status,404);
+});
+
+test('the Cast app ID is published and opens the CSP to Google’s Cast library only when set', async()=>{
+  assert.deepEqual((await req('GET','/api/config')).body,{castAppId:null});
+  assert.doesNotMatch((await fetch(base+'/')).headers.get('content-security-policy'),/www\.gstatic\.com/);
+  const other=createApp({castAppId:'abcd1234'});
+  await new Promise(ok=>other.server.listen(0,'127.0.0.1',ok));
+  const b2=`http://127.0.0.1:${other.server.address().port}`;
+  assert.deepEqual(await (await fetch(b2+'/api/config')).json(),{castAppId:'ABCD1234'});
+  assert.match((await fetch(b2+'/')).headers.get('content-security-policy'),/script-src 'self' https:\/\/www\.gstatic\.com/);
+  other.close();
+});

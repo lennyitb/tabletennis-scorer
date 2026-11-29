@@ -4,12 +4,15 @@ import {replay, normalizeConfig} from './scoring.js';
 import {TableLink, openTable, session, onSession, getPlayers} from './api.js';
 import {openSignIn} from './views/account.js';
 import {addPlayerSheet} from './views/players.js';
+import {startCast, stopCast, casting, appUrl} from './cast.js';
 import {$, $$, h, svg, toast, store, keepAwake} from './ui.js';
 import {qrSvg} from './qr.js';
 import {summary} from './summary.js';
 
 const el={};
 let link=null, creds=null, view=null, state=null, phones=0, started=false, active=false, shown={};
+// display: this page is a view-only screen (a Chromecast or TV), showing {code, key}.
+let display=null;
 
 const leftPlayer=()=>state?(state.ends^(view.flip?1:0)):0;
 const playerAt=pos=>pos===0?leftPlayer():1-leftPlayer();
@@ -24,7 +27,7 @@ export function initBoard(){
   });
   el.halves.forEach((half,pos)=>{
     half.dataset.pos=pos?'right':'left';
-    half.addEventListener('click',()=>point(playerAt(pos)));
+    half.addEventListener('click',()=>{ if(!display) point(playerAt(pos)); });
   });
   $('#undo-btn').addEventListener('click',undo);
   $('#new-btn').addEventListener('click',openNew);
@@ -45,12 +48,14 @@ export function initBoard(){
       else labelFirst();
     }
   });
-  onSession(()=>{ if(el.newDialog.open) showKind(); });
+  $('#cast-btn').addEventListener('click',toggleCast);
+  onSession(s=>{ if(el.newDialog.open) showKind(); renderCast(); });
   document.addEventListener('keydown',onKey);
 }
 
 export async function showBoard(){
   active=true; keepAwake(true);
+  if(display) return;
   if(!started){ started=true; await connect(); }
   else if(link&&!link.es) link.connect();
 }
@@ -76,6 +81,49 @@ async function connect(){
   renderPair();
 }
 
+/* ---------- View-only display (TV or Chromecast) ---------- */
+// Shows the table that {code, key} opens, with no controls. Called by the #/display route and by
+// the Chromecast receiver when the scoreboard hands it a link.
+export function showDisplay(code,key,{waiting=null}={}){
+  document.body.classList.add('display');
+  active=true; keepAwake(true);
+  const wait=$('#display-wait');
+  if(waiting){ $('#display-wait-msg').textContent=waiting; wait.hidden=false; return; }
+  if(display&&display.code===code&&display.key===key&&link&&link.es) return;
+  if(link) link.close();
+  display={code,key}; view=null; shown={};
+  $('#display-wait-msg').textContent='Connecting…'; wait.hidden=false;
+  link=new TableLink({code,k:key,
+    onView:v=>{ view=v; wait.hidden=true; render(); },
+    onLink:setLink,
+    onEnd:()=>{ link=null; display=null; $('#display-wait-msg').textContent='Casting stopped. Start it again from the scoreboard.'; wait.hidden=false; },
+  });
+  link.connect();
+}
+
+/* ---------- Casting (admins only) ---------- */
+function renderCast(){
+  const b=$('#cast-btn'), a=session.account, c=casting();
+  b.hidden=!(a&&a.isAdmin&&!a.mustChangePw)&&!c;
+  b.classList.toggle('on',!!c);
+  $('#cast-label').textContent=c?`Casting · ${c.device}`:'Cast';
+}
+async function toggleCast(){
+  if(!link||!creds) return;
+  if(casting()){
+    stopCast();
+    await link.send({type:'stopDisplay'}).catch(()=>{});
+    renderCast(); toast(el.toast,'Stopped casting'); return;
+  }
+  try{
+    const c=await startCast({code:creds.code,
+      getDisplayKey:async()=>(await link.send({type:'display'})).displayKey,
+      onChange:()=>renderCast()});
+    if(c) toast(el.toast,`Casting to ${c.device}`);
+  }catch(e){ toast(el.toast,e.message,{bad:true,ms:4000}); }
+  renderCast();
+}
+
 function setLink(s){ el.dot.className='dot '+(s==='live'?'live':'down'); }
 
 /* ---------- Commands ---------- */
@@ -99,7 +147,7 @@ async function rotate(){
 }
 
 function onKey(e){
-  if(!active||e.defaultPrevented) return;
+  if(!active||display||e.defaultPrevented) return;
   if(document.querySelector('dialog[open]')||/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
   const k=e.key, mod=e.metaKey||e.ctrlKey;
   if(mod&&(k==='z'||k==='Z')){ e.preventDefault(); return undo(); }
@@ -147,6 +195,8 @@ function render(){
   });
   el.meta.replaceChildren(h('b',{},`Game ${state.game+1}`),` · best of ${view.cfg.bestOf} · to ${view.cfg.points}`,view.ranked?h('span',{class:'badge'},'Ranked'):null);
   renderStrip(); renderCallout(); renderOverlay();
+  const join=$('#display-join'); join.hidden=!display;
+  if(display) join.replaceChildren('Score from your phone: ',appUrl().replace(/^https?:\/\//,''),' · code',h('b',{},view.code));
 }
 
 function renderStrip(){

@@ -18,9 +18,14 @@ export const PUBLIC=join(HERE,'..','public');
 
 const TYPES={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8',
   '.svg':'image/svg+xml','.json':'application/json','.png':'image/png','.ico':'image/x-icon','.webmanifest':'application/manifest+json'};
-const CSP=["default-src 'self'","script-src 'self'","style-src 'self' https://fonts.googleapis.com","font-src https://fonts.gstatic.com",
-  "img-src 'self' data:","connect-src 'self'","form-action 'self'","frame-ancestors 'none'","base-uri 'none'","object-src 'none'"].join('; ');
-const BASE_HEADERS={'Content-Security-Policy':CSP,'X-Content-Type-Options':'nosniff','Referrer-Policy':'same-origin'};
+// With a Cast app ID set, the page may load Google's Cast sender and receiver libraries.
+const CAST_ORIGIN='https://www.gstatic.com';
+// On the Chromecast, the receiver library talks to the device over a local WebSocket.
+const CAST_IPC='ws://localhost:8008';
+const cspFor=cast=>["default-src 'self'",`script-src 'self'${cast?' '+CAST_ORIGIN:''}`,"style-src 'self' https://fonts.googleapis.com","font-src https://fonts.gstatic.com",
+  "img-src 'self' data:",`connect-src 'self'${cast?' '+CAST_ORIGIN+' '+CAST_IPC:''}`,"form-action 'self'","frame-ancestors 'none'","base-uri 'none'","object-src 'none'"].join('; ');
+const headersFor=cast=>({'Content-Security-Policy':cspFor(cast),'X-Content-Type-Options':'nosniff','Referrer-Policy':'same-origin'});
+export const CAST_APP_ID=/^[0-9A-F]{8}$/;
 
 // Everything under public/ is read once at startup, so no request path ever touches the filesystem.
 function loadStatic(dir){
@@ -46,7 +51,9 @@ const cleanName=s=>typeof s==='string'?s.normalize('NFC').trim().replace(/\s+/g,
 const validName=s=>s.length>=1&&s.length<=20&&!/[\p{Cc}\p{Cf}]/u.test(s);
 
 export function createApp({dbFile=':memory:',publicDir=PUBLIC,cookieSecure=false,limiter=new Limiter(),
-  joinLimiter=new Limiter({perKey:20,global:40}),tables:tableOpts={}}={}){
+  joinLimiter=new Limiter({perKey:20,global:40}),tables:tableOpts={},castAppId=null}={}){
+  castAppId=typeof castAppId==='string'&&CAST_APP_ID.test(castAppId.trim().toUpperCase())?castAppId.trim().toUpperCase():null;
+  const BASE_HEADERS=headersFor(!!castAppId);
   const db=openDb(dbFile);
   const tables=createTables({db,joinLimiter,baseHeaders:BASE_HEADERS,...tableOpts});
   const files=loadStatic(publicDir);
@@ -63,6 +70,7 @@ export function createApp({dbFile=':memory:',publicDir=PUBLIC,cookieSecure=false
   /* Each handler gets {body, params, url, s (session), req, res} and returns JSON, or answers res itself. */
   const H={
     getSession:({s})=>({account:auth.accountJson(s&&s.account)}),
+    getConfig:()=>({castAppId}),
 
     async signIn({body,req}){
       const {username,password}=body;
@@ -181,6 +189,7 @@ export function createApp({dbFile=':memory:',publicDir=PUBLIC,cookieSecure=false
 
   // [method, path, handler, who may call it]
   const ROUTES=[
+    ['GET','/api/config',H.getConfig],
     ['GET','/api/session',H.getSession],
     ['POST','/api/session',H.signIn],
     ['DELETE','/api/session',H.signOut],
@@ -279,7 +288,7 @@ export function createApp({dbFile=':memory:',publicDir=PUBLIC,cookieSecure=false
 if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href){
   const dataDir=process.env.DATA_DIR||join(HERE,'..','data');
   mkdirSync(dataDir,{recursive:true});
-  const app=createApp({dbFile:join(dataDir,'tabletennis.db'),cookieSecure:process.env.COOKIE_SECURE==='1'});
+  const app=createApp({dbFile:join(dataDir,'tabletennis.db'),cookieSecure:process.env.COOKIE_SECURE==='1',castAppId:process.env.CAST_APP_ID||null});
   const port=Number(process.env.PORT)||8080, host=process.env.HOST||'0.0.0.0';
   app.server.listen(port,host,()=>console.log(`Table tennis scorer on http://${host==='0.0.0.0'?'localhost':host}:${port}`));
   const admins=app.db.prepare('SELECT count(*) AS n FROM accounts WHERE is_admin=1').get().n;
