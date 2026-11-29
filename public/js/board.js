@@ -49,6 +49,7 @@ export function initBoard(){
     }
   });
   $('#cast-btn').addEventListener('click',toggleCast);
+  $('#swap-btn').addEventListener('click',flip);
   onSession(s=>{ if(el.newDialog.open) showKind(); renderCast(); });
   document.addEventListener('keydown',onKey);
 }

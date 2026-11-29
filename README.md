@@ -63,7 +63,7 @@ to anyone who can reach the app.
 | <kbd>Backspace</kbd> <kbd>U</kbd> <kbd>Ctrl/⌘+Z</kbd> | Undo |
 | <kbd>Enter</kbd> <kbd>Space</kbd> | Start the next game |
 | <kbd>R</kbd> | Rematch, once the match is over |
-| <kbd>S</kbd> | Swap which side each player is shown on |
+| <kbd>S</kbd> or the **⇄ Swap sides** button | Swap which side each player is shown on. The arrow keys, clicker, phones and a cast TV all follow the swap |
 | <kbd>N</kbd> / <kbd>P</kbd> / <kbd>F</kbd> / <kbd>?</kbd> | New match / pair a phone / full screen / keys |
 
 Presentation clickers send PgUp and PgDn, so a cheap clicker is a two-button
