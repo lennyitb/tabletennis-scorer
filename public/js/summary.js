@@ -47,7 +47,7 @@ export function flowChart(names,s){
 
 export function summary(names,s){
   return h('div',{class:'summary'},
-    h('div',{class:'summary-games'},s.games.map((g,i)=>h('span',{title:`Game ${i+1}${g.redemption?.made?', won on a redemption run':''}`,class:g.redemption?.made?'made':null},
+    h('div',{class:'summary-games'},s.games.map((g,i)=>h('span',{title:`Game ${i+1}${g.redemption?.made?', with a redemption run that drew level':''}`,class:g.redemption?.made?'made':null},
       `${g.score[0]}–${g.score[1]}`))),
     flowChart(names,s),
     statsTable(names,s));

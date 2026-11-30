@@ -220,7 +220,8 @@ function renderCallout(){
   if(state.phase==='play'){
     const r=state.redemption;
     if(state.lastEvent==='switchEnds'){ text='Change ends'; cool=true; }
-    else if(r){ redeem=true; text=`Redemption · ${name(r.side)} needs ${r.toGo} straight`; }
+    else if(r){ redeem=true; text=`Redemption · ${name(r.side)} needs ${r.toGo} straight to level`; }
+    else if(state.lastEvent==='redeemed'){ redeem=true; text='Redeemed! Level · two clear to win'; }
     else if(state.lastEvent==='switchServer'){ text=`${name(state.server)} to serve`; cool=true; }
     else if(state.status==='matchPoint') text=`Match point · ${name(state.statusFor)}`;
     else if(state.status==='gamePoint') text=`Game point · ${name(state.statusFor)}`;
@@ -245,7 +246,7 @@ function renderOverlay(){
     el.overKicker.textContent=`Game ${state.games.length}`;
     el.overTitle.textContent=`${name(w)} takes it`;
     const r=g.redemption, nextFirst=1-g.first;
-    el.overSub.textContent=`${g.score[w]}–${g.score[1-w]}${r?(r.made?` · redemption complete from ${r.from}!`:` · ${name(r.side)}'s redemption run fell short`):''} · games ${state.gamesWon[0]}–${state.gamesWon[1]} · ${name(nextFirst)} serves first next`;
+    el.overSub.textContent=`${g.score[w]}–${g.score[1-w]}${r?(r.made?` · ${name(r.side)} redeemed from ${r.from} to level`:` · ${name(r.side)}'s redemption run fell short`):''} · games ${state.gamesWon[0]}–${state.gamesWon[1]} · ${name(nextFirst)} serves first next`;
     el.overSummary.replaceChildren();
     el.overActions.replaceChildren(
       h('button',{class:'btn btn-ghost',onclick:undo},'Undo last point'),
@@ -311,7 +312,7 @@ function showKind(){
 function endingHelp(){
   const f=el.newForm.elements, P=+f.points.value;
   $('#ending-help').textContent=f.ending.value==='redemption'
-    ?`No deuce. The first to ${P} doesn't win yet: the other player gets one run at ${P+1} and has to win every point on the way. Drop one and the game's over.`
+    ?`The first time someone gets to ${P}+ and two clear, the other player gets a redemption run: sudden death, winning every point until it's level. Drop one and the game's over. Draw level and it's deuce: two clear to win.`
     :`Games to ${P}, won by two clear points.`;
 }
 async function openNew(){

@@ -22,11 +22,13 @@ Live at <https://lenny.zone/tabletennis/>.
   any game: tap **⇄ Serve first** on the other half, press <kbd>V</kbd>, or use
   **Switch server** on a phone. The next game's first server follows on from it
 - Two or five serves per turn, whatever the game length (defaults: 2 to 11, 5 to 21)
-- Optional **redemption mode** instead of win-by-two: the first player to reach
-  11 (or 21) doesn't win yet. The other player, whatever their score, gets one
-  run at 12 (or 22) and has to win every point on the way. Drop a single point
-  and the leader takes the game. There's no deuce. Ranked matches can use it, and
-  player pages count redemption runs made and held off
+- Optional **redemption mode** (house rules): the first time a player would win
+  a game, with at least 21 (or 11) and a two-point lead, it isn't over yet. The
+  other player gets a redemption run in sudden death and has to win every point
+  until the scores are level. Drop one and the leader takes the game. Draw level
+  and play carries on as deuce: whoever gets two points clear wins. One run per
+  game. Ranked matches can use it, and player pages count runs that drew level
+  and runs held off
 
 ## Players, ranked matches and stats
 

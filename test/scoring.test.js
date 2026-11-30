@@ -92,27 +92,33 @@ test('the server can be switched before the first point of a game, and the next 
   assert.equal(replay(cfg,'s'+'0'.repeat(11)+'ns').server,1);
 });
 
-test('redemption: the trailer must run to one above the target without dropping a point', ()=>{
-  const r=normalizeConfig({points:11,bestOf:3,redemption:true});
-  // A reaches 11 with B on 4: B gets a run and needs 8 straight to reach 12.
-  const lead='0'.repeat(7)+'1111'+'0000';            // 11-4
+test('redemption (house rules): a winning lead starts a sudden-death run to level, then win by two', ()=>{
+  const r=normalizeConfig({points:21,bestOf:3,redemption:true});
+  const lead='0'.repeat(17)+'1'.repeat(15)+'0000';       // 21-15
+  // 21-20 isn't a trigger: nobody is two clear.
+  assert.equal(replay(r,'01'.repeat(20)+'0').phase,'play');
+  assert.equal(replay(r,'01'.repeat(20)+'0').redemption,null);
   let s=replay(r,lead);
   assert.equal(s.phase,'play'); assert.equal(s.status,'redemption'); assert.equal(s.statusFor,1);
-  assert.deepEqual(s.redemption,{side:1,from:4,toGo:8});
+  assert.deepEqual(s.redemption,{side:1,from:15,toGo:6});
   assert.equal(s.lastEvent,'redemption');
-  // Drop one point and A takes it.
+  // Drop a point on the way and the leader takes it.
   s=replay(r,lead+'1110');
-  assert.equal(s.phase,'gameOver'); assert.equal(s.gameWinner,0); assert.deepEqual(s.games[0].score,[12,7]);
+  assert.equal(s.gameWinner,0); assert.deepEqual(s.games[0].score,[22,18]);
   assert.equal(s.games[0].redemption.made,false);
-  // Win all 8 and B takes it, 12-11.
-  s=replay(r,lead+'1'.repeat(8));
-  assert.equal(s.gameWinner,1); assert.deepEqual(s.games[0].score,[11,12]);
+  // Draw level and it's deuce play: two clear wins, and no second redemption.
+  s=replay(r,lead+'111111');
+  assert.equal(s.phase,'play'); assert.equal(s.redemption,null); assert.equal(s.status,'deuce');
+  assert.equal(s.lastEvent,'redeemed');
   assert.equal(s.stats[1].redemptionTries,1); assert.equal(s.stats[1].redemptionWins,1);
-  // No deuce: 10-10 then 11-10 starts a two-point run.
-  s=replay(r,'01'.repeat(10)+'0');
-  assert.deepEqual(s.redemption,{side:1,from:10,toGo:2});
-  assert.equal(replay(r,'01'.repeat(10)+'011').gameWinner,1);
-  assert.equal(replay(normalizeConfig({points:11}),'01'.repeat(10)).status,'deuce');
+  assert.equal(replay(r,lead+'111111'+'1').status,'gamePoint');
+  s=replay(r,lead+'111111'+'11');
+  assert.equal(s.gameWinner,1); assert.deepEqual(s.games[0].score,[21,23]);
+  assert.equal(s.games[0].redemption.made,true);
+  s=replay(r,lead+'111111'+'0'+'1'+'0'+'0');
+  assert.equal(s.gameWinner,0); assert.deepEqual(s.games[0].score,[24,22]);
+  // Without redemption mode 21-15 just wins.
+  assert.equal(replay(normalizeConfig({points:21,bestOf:3}),lead).phase,'gameOver');
 });
 
 test('serves per turn can be 2 or 5 whatever the game length', ()=>{

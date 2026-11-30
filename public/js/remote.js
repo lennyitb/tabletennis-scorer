@@ -62,10 +62,11 @@ function send(cmd){
 function renderStatus(){
   const n=p=>view.names[p];
   let s='';
-  if(state.phase==='gameOver'){ const g=state.games[state.games.length-1]; s=`${n(g.winner)} wins game ${state.games.length} · ${g.score[g.winner]}–${g.score[1-g.winner]}${g.redemption?.made?' · redeemed!':''}`; }
+  if(state.phase==='gameOver'){ const g=state.games[state.games.length-1]; s=`${n(g.winner)} wins game ${state.games.length} · ${g.score[g.winner]}–${g.score[1-g.winner]}${g.redemption?(g.redemption.made?' after a redemption':' · redemption fell short'):''}`; }
   else if(state.phase==='matchOver') s=`${n(state.winner)} wins the match ${state.gamesWon[state.winner]}–${state.gamesWon[1-state.winner]}`;
   else if(state.lastEvent==='switchEnds') s='Change ends';
-  else if(state.redemption) s=`Redemption · ${n(state.redemption.side)} needs ${state.redemption.toGo} straight`;
+  else if(state.redemption) s=`Redemption · ${n(state.redemption.side)} needs ${state.redemption.toGo} straight to level`;
+  else if(state.lastEvent==='redeemed') s='Redeemed! Level · two clear to win';
   else if(canAppend(state,'s')) s=`${n(state.server)} to serve · switch below if not`;
   else if(state.status==='matchPoint') s=`Match point · ${n(state.statusFor)}`;
   else if(state.status==='gamePoint') s=`Game point · ${n(state.statusFor)}`;
