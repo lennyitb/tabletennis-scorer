@@ -111,14 +111,13 @@ export function showDisplay(code,key,{waiting=null}={}){
   link.connect();
 }
 
-/* ---------- Casting and the TV view (admins only) ---------- */
+/* ---------- Casting and the TV view ---------- */
 // tv: the TV view window this scoreboard opened, while its display link is live.
 let tv=null;
 const tvOpen=()=>!!(tv&&!tv.closed);
 function renderCast(){
-  const b=$('#cast-btn'), a=session.account, c=casting(), on=!!c||tvOpen();
+  const b=$('#cast-btn'), c=casting(), on=!!c||tvOpen();
   b.hidden=false;
-  b.classList.toggle('locked',!(a&&a.isAdmin&&!a.mustChangePw)&&!on);
   b.classList.toggle('on',on);
   $('#cast-label').textContent=c?`Casting · ${c.device}`:tvOpen()?'TV view on':'Cast';
 }
@@ -162,15 +161,6 @@ async function castDirect(){
 // The Cast button opens a sheet of ways to get the clean, view-only scoreboard onto a TV.
 async function toggleCast(){
   if(!link||!creds) return;
-  // Showing the score on a TV is for admins: anyone else is asked to sign in first.
-  const a=session.account;
-  if(!(a&&a.isAdmin&&!a.mustChangePw)&&!casting()&&!tvOpen()){
-    openSheet([h('h2',{},'Show the score on a TV'),
-      h('p',{},a?`Only admins can put the scoreboard on a TV, and ${a.username} isn't one.`:'Sign in as an admin on this scoreboard to put it on a TV. Each browser signs in separately.'),
-      h('div',{class:'sheet-actions'},h('button',{class:'btn btn-ghost',onclick:closeSheet},'Close'),
-        a?null:h('button',{class:'btn btn-ball',onclick:()=>openSignIn()},'Sign in'))]);
-    return;
-  }
   const {castAppId}=await getConfig();
   const direct=!!castAppId&&/Chrome\//.test(navigator.userAgent)||canPresent();
   const live=casting()||tvOpen();

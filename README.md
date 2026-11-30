@@ -96,8 +96,8 @@ game. **⇄ Other end** mirrors the pads for someone standing at the far end.
 
 ## Showing the score on a TV
 
-Admins can put a view-only scoreboard on a TV: no buttons, no cursor, no dialogs,
-and it can't change the score. Sign in on the scoreboard and press **Cast**:
+The scoreboard can put a view-only copy of itself on a TV: no buttons, no cursor,
+no dialogs, and it can't change the score. Press **Cast**:
 
 - **Open TV view** opens it in a new tab. In Chrome, use ⋮ → **Cast…** (or
   right-click → **Cast…**) on that tab and pick the Chromecast, then go back to
@@ -114,7 +114,7 @@ and it can't change the score. Sign in on the scoreboard and press **Cast**:
   the scoreboard's screen.
 - **Stop and revoke the TV link** ends every TV view of the table.
 
-Only admins can create a TV link, and the server enforces that. The TV shows the
+Only the scoreboard can create a TV link (phones can't), and the TV shows the
 table code, so people can join from their phones.
 
 To run Spinboard on the Chromecast itself, register a *Custom Web Receiver* in

@@ -109,20 +109,15 @@ test('undo after a ranked match ends takes it back out of the ratings', async()=
   assert.equal(st.player.rating,1500); assert.equal(st.totals.matches,0);
 });
 
-test('casting: only an admin on the scoreboard gets a display key, and a display can only watch', async()=>{
+test('casting: the scoreboard gets a display key, and a display can only watch', async()=>{
   const {body:t}=await req('POST','/api/tables',{});
   const cmd=(k,c,cookie,rev=0)=>req('POST','/api/tables/cmd',{code:t.code,k,rev,cmd:c},cookie);
-  assert.equal((await cmd(t.hostKey,{type:'display'})).status,401);
-  assert.equal((await cmd(t.key,{type:'display'},admin)).status,403);
-  const c=await req('POST','/api/accounts',{username:'notadmin'},admin);
-  const plain=await signIn('notadmin',c.body.password);
-  await req('POST','/api/account/password',{current:c.body.password,password:'plain pass 1'},plain);
-  assert.equal((await cmd(t.hostKey,{type:'display'},plain)).status,403);
-
-  const r=await cmd(t.hostKey,{type:'display'},admin);
+  // Anyone at the scoreboard can cast; phones can't.
+  assert.equal((await cmd(t.key,{type:'display'})).status,403);
+  const r=await cmd(t.hostKey,{type:'display'});
   assert.equal(r.status,200); assert.match(r.body.displayKey,/^[\w-]{16}$/);
   assert.equal(r.body.view.rev,0);                                  // casting doesn't disturb scoring
-  assert.equal((await cmd(t.hostKey,{type:'display'},admin)).body.displayKey,r.body.displayKey);
+  assert.equal((await cmd(t.hostKey,{type:'display'})).body.displayKey,r.body.displayKey);
   assert.equal((await cmd(r.body.displayKey,{type:'point',player:0})).status,403);
   assert.equal((await req('POST','/api/tables/join',{code:t.code})).body.key,t.key);   // and isn't a phone key
 
@@ -135,7 +130,7 @@ test('casting: only an admin on the scoreboard gets a display key, and a display
   assert.equal(f.body.view.tvFlip,true); assert.equal(f.body.view.flip,false);
   assert.equal((await cmd(t.key,{type:'tvFlip'})).status,403);
   assert.equal((await cmd(r.body.displayKey,{type:'tvFlip'})).status,403);
-  assert.equal((await cmd(t.hostKey,{type:'stopDisplay'},admin)).status,200);
+  assert.equal((await cmd(t.hostKey,{type:'stopDisplay'})).status,200);
   for(;;){ const {value,done}=await reader.read(); if(done) break; text+=new TextDecoder().decode(value); }
   assert.match(text,/"type":"closed"/);
   assert.equal((await cmd(r.body.displayKey,{type:'undo'})).status,404);

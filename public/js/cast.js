@@ -1,4 +1,4 @@
-/* Casting the scoreboard to a Chromecast (admins only).
+/* Casting the scoreboard to a Chromecast.
 
    The scoreboard asks the server for a display key: a view-only link to this table that can
    watch the score but never change it. Then it casts one of two ways:

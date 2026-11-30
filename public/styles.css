@@ -331,4 +331,3 @@ body.display .serve-take{display:none}
 .steps li{display:flex;gap:10px;align-items:baseline}
 .step-n{flex:none;display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--ball);color:#1b0c00;font-weight:900;font-size:.8rem}
 .tv-sides{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;border-radius:14px;background:var(--night);box-shadow:inset 0 0 0 1px var(--line)}
-#cast-btn.locked{opacity:.6}

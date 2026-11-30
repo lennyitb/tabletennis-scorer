@@ -4,9 +4,9 @@
    phones tapping the same rally only count it once.
 
    A table has two keys. The scoreboard holds hostKey and can do anything; phones hold key and
-   can score, undo, start the next game and call a rematch. An admin signed in on the scoreboard
-   can also mint a display key: a view-only link for a TV or Chromecast, which can watch the
-   score but never change it. Tables are saved in SQLite, so a
+   can score, undo, start the next game and call a rematch. The scoreboard can also mint a
+   display key: a view-only link for a TV or Chromecast, which can watch the score but never
+   change it. Tables are saved in SQLite, so a
    server restart loses nothing and everyone just reconnects. Finished matches go to history. */
 import {randomBytes, randomInt, randomUUID, timingSafeEqual} from 'node:crypto';
 import {HttpError} from './http.js';
@@ -136,13 +136,7 @@ export function createTables({db,joinLimiter,baseHeaders={},maxTables=200,maxPho
   }
 
   const HOST_ONLY=new Set(['new','rotate','display','stopDisplay','tvFlip']);
-  // Casting is for admins only: the display link shows the table to anyone who has it.
   const NO_REV=new Set(['flip','tvFlip','rotate','display','stopDisplay']);
-  function requireAdmin(s){
-    if(!s) throw new HttpError(401,'Sign in as an admin to cast');
-    if(!s.account.is_admin) throw new HttpError(403,'Only admins can cast the scoreboard');
-    if(s.account.must_change_pw) throw new HttpError(403,'Choose a new password first');
-  }
   const endDisplays=t=>{ t.displays.forEach(r=>end(r,{type:'closed'})); t.displays.clear(); };
   /* POST api/tables/cmd {code, k, rev, cmd}: answers with the new view, or 409 and the current
      one when the command was made against an older revision. */
@@ -193,13 +187,11 @@ export function createTables({db,joinLimiter,baseHeaders={},maxTables=200,maxPho
       }
       case 'display':
         // Reuses the current display key, so a cast that drops can pick up again.
-        requireAdmin(s);
         if(!t.displayKey){ t.displayKey=newKey(); save(t); }
         return {view:view(t),displayKey:t.displayKey};
       case 'stopDisplay':
         // Revokes the display link and ends every stream using it. Neither changes the score,
         // so neither bumps the revision a phone might be scoring against.
-        requireAdmin(s);
         t.displayKey=null; endDisplays(t); save(t);
         return {view:view(t)};
       default: throw new HttpError(400,'Unknown command');
