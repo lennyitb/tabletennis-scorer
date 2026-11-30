@@ -35,7 +35,7 @@ export function createTables({db,joinLimiter,baseHeaders={},maxTables=200,maxPho
     return t;
   }
 
-  const stateJson=t=>JSON.stringify({displayKey:t.displayKey||null,matchId:t.matchId,cfg:t.cfg,names:t.names,players:t.players,createdBy:t.createdBy,log:t.log,rev:t.rev,flip:t.flip,startedAt:t.startedAt});
+  const stateJson=t=>JSON.stringify({displayKey:t.displayKey||null,tvFlip:!!t.tvFlip,matchId:t.matchId,cfg:t.cfg,names:t.names,players:t.players,createdBy:t.createdBy,log:t.log,rev:t.rev,flip:t.flip,startedAt:t.startedAt});
   function save(t){
     t.updatedAt=Date.now();
     db.prepare('UPDATE tables SET state=?,key=?,updated_at=? WHERE code=?').run(stateJson(t),t.key,t.updatedAt,t.code);
@@ -48,7 +48,7 @@ export function createTables({db,joinLimiter,baseHeaders={},maxTables=200,maxPho
     return role?{t,role}:{};
   }
 
-  const view=t=>({code:t.code,matchId:t.matchId,cfg:t.cfg,names:t.names,players:t.players||null,ranked:!!t.players,log:t.log,rev:t.rev,flip:t.flip,startedAt:t.startedAt});
+  const view=t=>({code:t.code,matchId:t.matchId,cfg:t.cfg,names:t.names,players:t.players||null,ranked:!!t.players,log:t.log,rev:t.rev,flip:t.flip,tvFlip:!!t.tvFlip,startedAt:t.startedAt});
   function write(res,msg){
     if(res.writableEnded) return;
     if(res.writableLength>1<<20) return res.destroy();
@@ -135,9 +135,9 @@ export function createTables({db,joinLimiter,baseHeaders={},maxTables=200,maxPho
     res.on('close',()=>{ if(set.delete(res)){ const p=JSON.stringify(presence(t)); everyone(t).forEach(r=>write(r,p)); } });
   }
 
-  const HOST_ONLY=new Set(['new','rotate','display','stopDisplay']);
+  const HOST_ONLY=new Set(['new','rotate','display','stopDisplay','tvFlip']);
   // Casting is for admins only: the display link shows the table to anyone who has it.
-  const NO_REV=new Set(['flip','rotate','display','stopDisplay']);
+  const NO_REV=new Set(['flip','tvFlip','rotate','display','stopDisplay']);
   function requireAdmin(s){
     if(!s) throw new HttpError(401,'Sign in as an admin to cast');
     if(!s.account.is_admin) throw new HttpError(403,'Only admins can cast the scoreboard');
@@ -181,6 +181,9 @@ export function createTables({db,joinLimiter,baseHeaders={},maxTables=200,maxPho
         t.flip=false; break;
       case 'flip':
         t.flip=!t.flip; break;
+      case 'tvFlip':
+        // The TV may face the table from the other side: its sides swap on their own.
+        t.tvFlip=!t.tvFlip; break;
       case 'rotate':{
         // A new phone key: anyone holding the old one is out.
         t.key=newKey();

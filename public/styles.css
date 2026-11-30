@@ -323,3 +323,11 @@ body.display .serve-take{display:none}
 .seg-help{flex-basis:100%;margin:6px 0 0;max-width:46ch}
 .callout.redeem{background:linear-gradient(90deg,#ff7a1f,#ff4d6d);color:#fff}
 .summary-games span.made{box-shadow:inset 0 0 0 2px var(--ball)}
+
+.cast-options{display:grid;gap:14px;margin:14px 0}
+.cast-option{padding:16px;border-radius:16px;background:var(--night);box-shadow:inset 0 0 0 1px var(--line)}
+.cast-option h3{margin:0 0 8px;font-size:1.05rem;font-weight:900}
+.steps{list-style:none;margin:0 0 12px;padding:0;display:grid;gap:8px}
+.steps li{display:flex;gap:10px;align-items:baseline}
+.step-n{flex:none;display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--ball);color:#1b0c00;font-weight:900;font-size:.8rem}
+.tv-sides{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;border-radius:14px;background:var(--night);box-shadow:inset 0 0 0 1px var(--line)}

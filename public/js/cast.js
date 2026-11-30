@@ -19,7 +19,9 @@ const SENDER_SDK='https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCas
 const RECEIVER_SDK='https://www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js';
 
 let config=null;
-const getConfig=async()=>config??=await api.get('api/config').catch(()=>({castAppId:null}));
+export const getConfig=async()=>config??=await api.get('api/config').catch(()=>({castAppId:null}));
+// Chrome and Edge can cast a page straight to a Chromecast; Safari and Firefox can't.
+export const canPresent=()=>'PresentationRequest' in window&&/Chrome\//.test(navigator.userAgent);
 export const appUrl=()=>location.href.split(/[?#]/)[0];
 export const displayUrl=(code,key)=>`${appUrl()}#/display/${code}/${key}`;
 
@@ -74,7 +76,7 @@ export async function startCast({code,getDisplayKey,onChange}){
     ctx.addEventListener(cast.framework.CastContextEventType.SESSION_STATE_CHANGED,onState);
     active={how:'sdk',device:session.getCastDevice().friendlyName||'Chromecast',stop:()=>ctx.endCurrentSession(true)};
   }else{
-    if(!('PresentationRequest' in window)) throw new Error('Casting works from Chrome or Edge on a computer');
+    if(!canPresent()) throw new Error("This browser can't cast. Open the TV view and cast it from Chrome instead.");
     let conn;
     try{ conn=await new PresentationRequest([displayUrl(code,key)]).start(); }
     catch(e){

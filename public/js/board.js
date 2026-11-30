@@ -5,8 +5,8 @@ import {leftPlayer as leftPlayerOf, playerOnSide, SIDE_KEYS} from './sides.js';
 import {TableLink, openTable, session, onSession, getPlayers} from './api.js';
 import {openSignIn} from './views/account.js';
 import {addPlayerSheet} from './views/players.js';
-import {startCast, stopCast, casting, appUrl} from './cast.js';
-import {$, $$, h, svg, fill, toast, store, keepAwake} from './ui.js';
+import {startCast, stopCast, casting, appUrl, displayUrl, getConfig, canPresent} from './cast.js';
+import {$, $$, h, svg, fill, toast, store, keepAwake, openSheet, closeSheet} from './ui.js';
 import {qrSvg} from './qr.js';
 import {summary} from './summary.js';
 
@@ -15,8 +15,10 @@ let link=null, creds=null, view=null, state=null, phones=0, started=false, activ
 // display: this page is a view-only screen (a Chromecast or TV), showing {code, key}.
 let display=null;
 
-const leftPlayer=()=>leftPlayerOf(state,view&&view.flip);
-const playerAt=pos=>playerOnSide(state,view&&view.flip,pos);
+// A TV view adds its own swap on top, for a TV facing the table from the other side.
+const flipped=()=>!!(view&&(view.flip^(display&&view.tvFlip?1:0)));
+const leftPlayer=()=>leftPlayerOf(state,flipped());
+const playerAt=pos=>playerOnSide(state,flipped(),pos);
 const name=p=>view?view.names[p]:'';
 
 export function initBoard(){
@@ -55,6 +57,8 @@ export function initBoard(){
   });
   $('#cast-btn').addEventListener('click',toggleCast);
   $('#swap-btn').addEventListener('click',flip);
+  // On a TV browser, double-click (or F) makes the view-only scoreboard fill the screen.
+  document.addEventListener('dblclick',()=>{ if(display) fullscreen(); });
   onSession(s=>{ if(el.newDialog.open) showKind(); renderCast(); });
   document.addEventListener('keydown',onKey);
 }
@@ -107,27 +111,86 @@ export function showDisplay(code,key,{waiting=null}={}){
   link.connect();
 }
 
-/* ---------- Casting (admins only) ---------- */
+/* ---------- Casting and the TV view (admins only) ---------- */
+// tv: the TV view window this scoreboard opened, while its display link is live.
+let tv=null;
+const tvOpen=()=>!!(tv&&!tv.closed);
 function renderCast(){
-  const b=$('#cast-btn'), a=session.account, c=casting();
-  b.hidden=!(a&&a.isAdmin&&!a.mustChangePw)&&!c;
-  b.classList.toggle('on',!!c);
-  $('#cast-label').textContent=c?`Casting · ${c.device}`:'Cast';
+  const b=$('#cast-btn'), a=session.account, c=casting(), on=!!c||tvOpen();
+  b.hidden=!(a&&a.isAdmin&&!a.mustChangePw)&&!on;
+  b.classList.toggle('on',on);
+  $('#cast-label').textContent=c?`Casting · ${c.device}`:tvOpen()?'TV view on':'Cast';
 }
+// Notice when the TV view window gets closed.
+setInterval(()=>{ if(tv&&tv.closed){ tv=null; renderCast(); } },2000);
+const displayKey=async()=>(await link.send({type:'display'})).displayKey;
+
+async function stopAll(){
+  stopCast();
+  if(tvOpen()) tv.close();
+  tv=null;
+  await link.send({type:'stopDisplay'}).catch(()=>{});
+  closeSheet(); renderCast(); toast(el.toast,'Stopped. The TV link no longer works.');
+}
+
+async function openTv(){
+  // Open the tab straight away, while the click still counts as the person's own action;
+  // browsers block a window opened after waiting on the network.
+  const w=window.open('','spinboard-tv');
+  try{
+    if(!w) throw new Error('The browser blocked the new tab. Allow pop-ups for this site and try again.');
+    w.location.href=displayUrl(creds.code,await displayKey());
+    tv=w; closeSheet(); renderCast();
+  }catch(e){ if(w) w.close(); toast(el.toast,e.message,{bad:true,ms:5000}); }
+}
+async function copyTvLink(btn){
+  try{
+    await navigator.clipboard.writeText(displayUrl(creds.code,await displayKey()));
+    btn.textContent='Copied ✓'; renderCast();
+  }catch(e){ toast(el.toast,"Couldn't copy the link",{bad:true}); }
+}
+async function castDirect(){
+  closeSheet();
+  try{
+    const c=await startCast({code:creds.code,getDisplayKey:displayKey,onChange:()=>renderCast()});
+    if(c) toast(el.toast,`Casting to ${c.device}`);
+  }catch(e){ toast(el.toast,e.message,{bad:true,ms:5000}); }
+  renderCast();
+}
+
+// The Cast button opens a sheet of ways to get the clean, view-only scoreboard onto a TV.
 async function toggleCast(){
   if(!link||!creds) return;
-  if(casting()){
-    stopCast();
-    await link.send({type:'stopDisplay'}).catch(()=>{});
-    renderCast(); toast(el.toast,'Stopped casting'); return;
-  }
-  try{
-    const c=await startCast({code:creds.code,
-      getDisplayKey:async()=>(await link.send({type:'display'})).displayKey,
-      onChange:()=>renderCast()});
-    if(c) toast(el.toast,`Casting to ${c.device}`);
-  }catch(e){ toast(el.toast,e.message,{bad:true,ms:4000}); }
-  renderCast();
+  const {castAppId}=await getConfig();
+  const direct=!!castAppId&&/Chrome\//.test(navigator.userAgent)||canPresent();
+  const live=casting()||tvOpen();
+  const step=(n,text)=>h('li',{},h('span',{class:'step-n'},n),h('span',{},text));
+  openSheet([
+    h('h2',{},'Show the score on a TV'),
+    h('p',{class:'muted'},'The TV gets a view-only scoreboard: no buttons, no cursor, no dialogs, and it can’t change the score. Keep scoring here or from phones.'),
+    live?h('p',{class:'warn'},casting()?`Casting to ${casting().device}.`:'The TV view is open.'):null,
+    h('div',{class:'tv-sides'},
+      h('span',{},h('b',{},'TV sides: '),view&&view.tvFlip?'mirrored, for a TV facing this screen':'same as this screen'),
+      h('button',{class:'chip',onclick:async e=>{ await send({type:'tvFlip'}); toggleCast(); }},'⇄ Swap TV sides')),
+    h('div',{class:'cast-options'},
+      h('section',{class:'cast-option'},
+        h('h3',{},'Cast the TV view from Chrome'),
+        h('ol',{class:'steps'},
+          step(1,'Open the TV view. It opens in a new tab.'),
+          step(2,'In that tab, open Chrome’s ⋮ menu → Cast… (or right-click → Cast…) and pick your Chromecast.'),
+          step(3,'Come back to this tab to score. Leave the TV tab open.')),
+        h('div',{class:'row-gap'},
+          h('button',{class:'btn btn-ball',onclick:openTv},'Open TV view'),
+          h('button',{class:'btn btn-ghost',onclick:e=>copyTvLink(e.currentTarget)},'Copy TV link'))),
+      direct?h('section',{class:'cast-option'},
+        h('h3',{},'Or cast straight from here'),
+        h('p',{class:'muted small'},castAppId?'Starts Spinboard on the Chromecast itself, so this computer can sleep.':'Chrome streams the TV view to the Chromecast in the background.'),
+        h('button',{class:'btn btn-ghost',onclick:castDirect},'Pick a Chromecast…'))
+      :h('p',{class:'muted small'},'This browser can’t cast on its own (Safari and Firefox can’t). Open the TV view in Chrome, or copy the TV link to any screen with a browser, such as a smart TV.')),
+    h('div',{class:'sheet-actions'},
+      live?h('button',{class:'btn btn-ghost danger',onclick:stopAll},'Stop and revoke the TV link'):null,
+      h('button',{class:'btn btn-ball',onclick:closeSheet},'Done')),
+  ]);
 }
 
 function setLink(s){ el.dot.className='dot '+(s==='live'?'live':'down'); }
@@ -155,6 +218,7 @@ async function rotate(){
 }
 
 function onKey(e){
+  if(active&&display&&(e.key==='f'||e.key==='F')){ e.preventDefault(); return fullscreen(); }
   if(!active||display||e.defaultPrevented) return;
   if(document.querySelector('dialog[open]')||/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
   const k=e.key, mod=e.metaKey||e.ctrlKey;

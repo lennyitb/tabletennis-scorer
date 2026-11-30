@@ -94,35 +94,35 @@ game. **⇄ Other end** mirrors the pads for someone standing at the far end.
 - The QR link carries the phone key after `#`, so it never reaches server logs.
 - Over HTTPS, the scoreboard and phones keep their screens awake.
 
-## Casting to a Chromecast
+## Showing the score on a TV
 
-Admins can put the scoreboard on a TV: sign in on the scoreboard and press
-**Cast**. The scoreboard asks the server for a view-only display link (it can
-watch the score but never change it), then casts it. The TV shows the
-scoreboard with no buttons, plus the table code so people can join from their
-phones. Press **Casting** again to stop: that revokes the link and the TV shows
-that casting stopped. Only admins can create a display link, and the server
-enforces that.
+Admins can put a view-only scoreboard on a TV: no buttons, no cursor, no dialogs,
+and it can't change the score. Sign in on the scoreboard and press **Cast**:
 
-There are two ways it casts:
+- **Open TV view** opens it in a new tab. In Chrome, use ⋮ → **Cast…** (or
+  right-click → **Cast…**) on that tab and pick the Chromecast, then go back to
+  the scoreboard tab to keep scoring. This works with any Chromecast and needs no
+  setup.
+- **Copy TV link** gives you the same view for any screen with a browser, such as
+  a smart TV. Double-click or press F there for full screen.
+- **Pick a Chromecast…** (Chrome and Edge only) casts straight from the
+  scoreboard. With a `CAST_APP_ID` set (see below) Spinboard runs on the
+  Chromecast itself, so the computer can sleep. Otherwise Chrome streams the TV
+  view from a hidden tab.
+- **Swap TV sides** mirrors the TV on its own, for a TV that faces the table from
+  the other side. The scoreboard's own **Swap sides** and its keys still follow
+  the scoreboard's screen.
+- **Stop and revoke the TV link** ends every TV view of the table.
 
-- **Built in, nothing to set up:** Chrome's Presentation API opens the display
-  link in a hidden tab on the computer and streams it to the Chromecast, the same
-  way as Chrome's own *Cast tab*. The computer has to stay awake with Chrome open.
-- **Spinboard running on the Chromecast itself (recommended):** register a
-  *Custom Web Receiver* in the [Google Cast SDK Developer
-  Console](https://cast.google.com/publish) with the receiver URL
-  `https://<your host>/<path>/?receiver` (here
-  `https://lenny.zone/tabletennis/?receiver`), and set `CAST_APP_ID` in `.env` to
-  the app ID it gives you. While the app is unpublished, it only runs on
-  Chromecasts whose serial numbers you add in the console. The Chromecast then
-  loads Spinboard and streams the score straight from the server, so the
-  computer can sleep. If the Cast library can't load, the button falls back to
-  built-in casting.
+Only admins can create a TV link, and the server enforces that. The TV shows the
+table code, so people can join from their phones.
 
-Casting needs Chrome or Edge on a computer, or Chrome on Android, on the same
-network as the Chromecast. A display link also opens in any browser at
-`#/display/CODE/KEY` while it's live.
+To run Spinboard on the Chromecast itself, register a *Custom Web Receiver* in
+the [Google Cast SDK Developer Console](https://cast.google.com/publish) with the
+receiver URL `https://<your host>/<path>/?receiver` (here
+`https://lenny.zone/tabletennis/?receiver`), and set `CAST_APP_ID` in `.env` to
+the app ID it gives you. While the app is unpublished, it only runs on Chromecasts
+whose serial numbers you add in the console.
 
 ## Run it
 

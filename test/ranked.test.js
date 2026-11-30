@@ -130,6 +130,11 @@ test('casting: only an admin on the scoreboard gets a display key, and a display
   const reader=res.body.getReader(); let text='';
   while(!text.includes('"type":"state"')) text+=new TextDecoder().decode((await reader.read()).value);
   assert.match(text,/"role":"display"/);
+  // The TV can face the other way: its own swap, which phones and displays can't change.
+  let f=await cmd(t.hostKey,{type:'tvFlip'});
+  assert.equal(f.body.view.tvFlip,true); assert.equal(f.body.view.flip,false);
+  assert.equal((await cmd(t.key,{type:'tvFlip'})).status,403);
+  assert.equal((await cmd(r.body.displayKey,{type:'tvFlip'})).status,403);
   assert.equal((await cmd(t.hostKey,{type:'stopDisplay'},admin)).status,200);
   for(;;){ const {value,done}=await reader.read(); if(done) break; text+=new TextDecoder().decode(value); }
   assert.match(text,/"type":"closed"/);
