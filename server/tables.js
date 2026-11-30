@@ -10,7 +10,7 @@
    server restart loses nothing and everyone just reconnects. Finished matches go to history. */
 import {randomBytes, randomInt, randomUUID, timingSafeEqual} from 'node:crypto';
 import {HttpError} from './http.js';
-import {replay, canAppend, normalizeConfig, normalizeNames, RuleError} from '../public/js/scoring.js';
+import {replay, canAppend, currentRules, normalizeNames, RuleError} from '../public/js/scoring.js';
 import {recordMatch} from './matches.js';
 
 const ALPHABET='ABCDEFGHJKMNPQRSTUVWXYZ23456789';
@@ -64,7 +64,7 @@ export function createTables({db,joinLimiter,baseHeaders={},maxTables=200,maxPho
 
   // players: [idA, idB] from the roster for a ranked match (names then come from the roster), or null.
   function newMatch(t,cfg,names,players=null,createdBy=null){
-    t.matchId=randomUUID().replace(/-/g,''); t.cfg=normalizeConfig(cfg); t.names=normalizeNames(names);
+    t.matchId=randomUUID().replace(/-/g,''); t.cfg=currentRules(cfg); t.names=normalizeNames(names);
     t.players=players; t.createdBy=createdBy; t.log=''; t.startedAt=Date.now();
   }
 

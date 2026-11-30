@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {replay, serverAt, normalizeConfig, normalizeNames, canAppend, RuleError} from '../public/js/scoring.js';
+import {replay, serverAt, normalizeConfig, currentRules, normalizeNames, canAppend, RuleError} from '../public/js/scoring.js';
 
 const cfg=normalizeConfig({points:11,bestOf:3,firstServer:0});
 const pts=(s,n)=>s.repeat(n);
@@ -75,7 +75,7 @@ test('stats count serve points and runs', ()=>{
 test('names and config are cleaned', ()=>{
   assert.deepEqual(normalizeNames(['  Ann   Lee ','']),['Ann Lee','Player B']);
   assert.equal(normalizeConfig(null).points,11);
-  assert.deepEqual(normalizeConfig({points:7,bestOf:4,firstServer:'x'}),{points:11,bestOf:5,firstServer:0,redemption:false,serveEvery:2});
+  assert.deepEqual(normalizeConfig({points:7,bestOf:4,firstServer:'x'}),{points:11,bestOf:5,firstServer:0,redemption:false,redemptionRules:0,serveEvery:2});
 });
 
 test('the server can be switched before the first point of a game, and the next game follows on', ()=>{
@@ -93,7 +93,7 @@ test('the server can be switched before the first point of a game, and the next 
 });
 
 test('redemption (house rules): a winning lead starts a sudden-death run to level, then win by two', ()=>{
-  const r=normalizeConfig({points:21,bestOf:3,redemption:true});
+  const r=currentRules({points:21,bestOf:3,redemption:true});
   const lead='0'.repeat(17)+'1'.repeat(15)+'0000';       // 21-15
   // 21-20 isn't a trigger: nobody is two clear.
   assert.equal(replay(r,'01'.repeat(20)+'0').phase,'play');
@@ -129,4 +129,16 @@ test('serves per turn can be 2 or 5 whatever the game length', ()=>{
   assert.equal(serverAt(c,0,10,10).left,1);
   assert.equal(normalizeConfig({points:21,serveEvery:2}).serveEvery,2);
   assert.equal(normalizeConfig({points:21,serveEvery:3}).serveEvery,5);
+});
+
+test('matches played under the first redemption rules still replay the way they were played', ()=>{
+  // Stored before the house rules: no redemptionRules in the config.
+  const old={points:21,bestOf:1,firstServer:0,redemption:true,serveEvery:5};
+  assert.equal(normalizeConfig(old).redemptionRules,1);
+  // 20-20, A reaches 21, B runs 21-22 without dropping a point and wins.
+  const s=replay(old,'01'.repeat(20)+'0'+'11');
+  assert.equal(s.phase,'matchOver'); assert.equal(s.winner,1); assert.deepEqual(s.games[0].score,[21,22]);
+  // A new match always gets the house rules, even when copied from an old config.
+  assert.equal(currentRules(old).redemptionRules,2);
+  assert.equal(replay(currentRules(old),'01'.repeat(20)+'0'+'11').phase,'play');
 });

@@ -8,7 +8,11 @@
    (at least the target, 11 or 21, and two points clear) it isn't over yet. The trailing player
    gets a redemption run in sudden death: they have to win every point until the scores are
    level. Drop one and the leader takes the game. Draw level and the run is over and play goes
-   on as deuce: whoever pulls two points ahead wins. One redemption per game. */
+   on as deuce: whoever pulls two points ahead wins. One redemption per game.
+
+   Matches played before the house rules (cfg.redemptionRules 1) keep the rules they were
+   played under: there, the first to the target got no deuce, and the trailer's run went to one
+   above the target. New matches always get the house rules (see currentRules). */
 
 export const RULES_VERSION=1;
 export const BEST_OF=[1,3,5,7];
@@ -21,10 +25,14 @@ export function normalizeConfig(c){
     bestOf:BEST_OF.includes(c.bestOf)?c.bestOf:5,
     firstServer:c.firstServer===1?1:0,
     redemption:c.redemption===true,
+    redemptionRules:c.redemption===true?(c.redemptionRules===2?2:1):0,
     // Serves per turn: 2 or 5, by default two in a game to 11 and five to 21. One each from deuce.
     serveEvery:c.serveEvery===2||c.serveEvery===5?c.serveEvery:points===21?5:2,
   };
 }
+
+// A config for a match starting now: redemption matches get the current house rules.
+export const currentRules=c=>normalizeConfig({...(c&&typeof c==='object'?c:{}),redemptionRules:2});
 
 export const gamesToWin=bestOf=>Math.floor(bestOf/2)+1;
 
@@ -88,6 +96,17 @@ export function replay(config,log=''){
     flow[game].push(a-b);
     // In the deciding game the players change ends when someone first reaches 5 (10 in a game to 21).
     if(game===cfg.bestOf-1&&!switched&&Math.max(a,b)===half){ends^=1; switched=true; lastEvent='switchEnds';}
+    if(cfg.redemptionRules===1){
+      // The original redemption rules: no deuce, and the run goes to one above the target.
+      const mine=side?b:a;
+      if(redeem){
+        if(side!==redeem.side) endGame(side,{redemption:{...redeem,made:false}});
+        else if(mine===P+1){ stats[side].redemptionWins++; endGame(side,{redemption:{...redeem,made:true}}); }
+      }else if(mine===P){
+        redeem={side:1-side,from:side?a:b}; stats[1-side].redemptionTries++; lastEvent='redemption';
+      }
+      continue;
+    }
     if(redeem){
       // Sudden death: any point to the leader ends it; drawing level completes the run.
       if(side!==redeem.side) endGame(side,{redemption:{...redeem,made:false}});
@@ -105,12 +124,12 @@ export function replay(config,log=''){
     winner:phase==='matchOver'?(won[0]>won[1]?0:1):null,
     gameWinner:phase!=='play'?games[games.length-1].winner:null,
     server:null,serveLeft:0,status:null,statusFor:null,need,run:run>=3?{side:runner,length:run}:null,
-    redemption:phase==='play'&&redeem?{side:redeem.side,from:redeem.from,toGo:Math.abs(a-b)}:null};
+    redemption:phase==='play'&&redeem?{side:redeem.side,from:redeem.from,toGo:cfg.redemptionRules===1?P+1-(redeem.side?b:a):Math.abs(a-b)}:null};
   if(phase==='play'){
     const s=serverAt(cfg,first,a,b); out.server=s.server; out.serveLeft=s.left;
     if(redeem){ out.status='redemption'; out.statusFor=redeem.side; }
     // Before a redemption run, the next "winning" point only starts one, so it isn't game point.
-    else if(!cfg.redemption||redeemed){
+    else if(!cfg.redemption||redeemed&&cfg.redemptionRules===2){
       for(const p of [0,1]){
         const mine=p?b:a, theirs=p?a:b;
         if(gameWon(cfg,p?a:a+1,p?b+1:b)&&mine+1>theirs){
@@ -118,7 +137,7 @@ export function replay(config,log=''){
         }
       }
     }
-    if(!out.status&&a===b&&a>=P-1) out.status='deuce';
+    if(!out.status&&a===b&&a>=P-1&&cfg.redemptionRules!==1) out.status='deuce';
   }
   return out;
 }
