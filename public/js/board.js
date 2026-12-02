@@ -266,7 +266,7 @@ function render(){
     half.setAttribute('aria-label',`${name(p)}: ${sc}${serving?', serving':''}`);
   });
   fill(el.meta,h('b',{},`Game ${state.game+1}`),` · best of ${view.cfg.bestOf} · to ${view.cfg.points}`,
-    view.cfg.serveEvery!==(view.cfg.points===21?5:2)?` · ${view.cfg.serveEvery} serves`:'',view.cfg.redemption?' · redemption':'',view.ranked?h('span',{class:'badge'},'Ranked'):null);
+    view.cfg.serveEvery!==(view.cfg.points===21?5:2)?` · ${view.cfg.serveEvery} serves`:'',view.cfg.redemption?' · redemption':'',view.cfg.midGameSwitch===false?' · no mid-game end change':'',view.ranked?h('span',{class:'badge'},'Ranked'):null);
   renderStrip(); renderCallout(); renderOverlay();
   const join=$('#display-join'); join.hidden=!display;
   if(display) join.replaceChildren('Score from your phone: ',appUrl().replace(/^https?:\/\//,''),' · code',h('b',{},view.code));
@@ -384,7 +384,7 @@ async function openNew(){
   const f=el.newForm.elements;
   f.a.value=view.names[0]; f.b.value=view.names[1];
   f.points.value=String(view.cfg.points); f.bestOf.value=String(view.cfg.bestOf); f.first.value=String(view.cfg.firstServer);
-  f.serves.value=String(view.cfg.serveEvery); f.ending.value=view.cfg.redemption?'redemption':'two'; endingHelp();
+  f.serves.value=String(view.cfg.serveEvery); f.midswitch.value=view.cfg.midGameSwitch===false?'no':'yes'; f.ending.value=view.cfg.redemption?'redemption':'two'; endingHelp();
   f.kind.value=view.ranked&&session.account?'ranked':'casual';
   showKind();
   el.newDialog.showModal();
@@ -406,7 +406,7 @@ async function startNew(e){
   e.preventDefault();
   const f=el.newForm.elements;
   const cfg=normalizeConfig({points:+f.points.value,bestOf:+f.bestOf.value,firstServer:+f.first.value,
-    serveEvery:+f.serves.value,redemption:f.ending.value==='redemption'});
+    serveEvery:+f.serves.value,redemption:f.ending.value==='redemption',midGameSwitch:f.midswitch.value!=='no'});
   store.set('cfg',cfg);
   let cmd;
   if(isRanked()){

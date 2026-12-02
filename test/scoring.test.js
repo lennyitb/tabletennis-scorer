@@ -75,7 +75,7 @@ test('stats count serve points and runs', ()=>{
 test('names and config are cleaned', ()=>{
   assert.deepEqual(normalizeNames(['  Ann   Lee ','']),['Ann Lee','Player B']);
   assert.equal(normalizeConfig(null).points,11);
-  assert.deepEqual(normalizeConfig({points:7,bestOf:4,firstServer:'x'}),{points:11,bestOf:5,firstServer:0,redemption:false,redemptionRules:0,serveEvery:2});
+  assert.deepEqual(normalizeConfig({points:7,bestOf:4,firstServer:'x'}),{points:11,bestOf:5,firstServer:0,redemption:false,redemptionRules:0,midGameSwitch:true,serveEvery:2});
 });
 
 test('the server can be switched before the first point of a game, and the next game follows on', ()=>{
@@ -141,4 +141,15 @@ test('matches played under the first redemption rules still replay the way they 
   // A new match always gets the house rules, even when copied from an old config.
   assert.equal(currentRules(old).redemptionRules,2);
   assert.equal(replay(currentRules(old),'01'.repeat(20)+'0'+'11').phase,'play');
+});
+
+test('the mid-game end change in the last game can be turned off', ()=>{
+  const off=normalizeConfig({bestOf:3,midGameSwitch:false});
+  const decider='0'.repeat(11)+'n'+'1'.repeat(11)+'n';
+  const before=replay(off,decider).ends;
+  const s=replay(off,decider+'00000');
+  assert.equal(s.ends,before); assert.notEqual(s.lastEvent,'switchEnds');
+  // Ends still change between games.
+  assert.notEqual(replay(off,'0'.repeat(11)+'n').ends,replay(off,'').ends);
+  assert.equal(replay(normalizeConfig({bestOf:3}),decider+'00000').lastEvent,'switchEnds');
 });

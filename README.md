@@ -21,6 +21,8 @@ Live at <https://lenny.zone/tabletennis/>.
 - Coin toss for first serve, and switching who serves before the first point of
   any game: tap **⇄ Serve first** on the other half, press <kbd>V</kbd>, or use
   **Switch server** on a phone. The next game's first server follows on from it
+- The mid-game change of ends in the last game (at 5, or 10 in a game to 21) can
+  be turned off in New match. Ends still change between games
 - Two or five serves per turn, whatever the game length (defaults: 2 to 11, 5 to 21)
 - Optional **redemption mode** (house rules): the first time a player would win
   a game, with at least 21 (or 11) and a two-point lead, it isn't over yet. The

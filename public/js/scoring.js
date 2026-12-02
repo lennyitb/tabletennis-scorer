@@ -26,6 +26,8 @@ export function normalizeConfig(c){
     firstServer:c.firstServer===1?1:0,
     redemption:c.redemption===true,
     redemptionRules:c.redemption===true?(c.redemptionRules===2?2:1):0,
+    // Players change ends partway through the last possible game, unless this is turned off.
+    midGameSwitch:c.midGameSwitch!==false,
     // Serves per turn: 2 or 5, by default two in a game to 11 and five to 21. One each from deuce.
     serveEvery:c.serveEvery===2||c.serveEvery===5?c.serveEvery:points===21?5:2,
   };
@@ -95,7 +97,7 @@ export function replay(config,log=''){
     if(run>stats[side].bestRun) stats[side].bestRun=run;
     flow[game].push(a-b);
     // In the deciding game the players change ends when someone first reaches 5 (10 in a game to 21).
-    if(game===cfg.bestOf-1&&!switched&&Math.max(a,b)===half){ends^=1; switched=true; lastEvent='switchEnds';}
+    if(cfg.midGameSwitch&&game===cfg.bestOf-1&&!switched&&Math.max(a,b)===half){ends^=1; switched=true; lastEvent='switchEnds';}
     if(cfg.redemptionRules===1){
       // The original redemption rules: no deuce, and the run goes to one above the target.
       const mine=side?b:a;
