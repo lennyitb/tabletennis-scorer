@@ -8,6 +8,7 @@ import {addPlayerSheet} from './views/players.js';
 import {startCast, stopCast, casting, appUrl, displayUrl, getConfig, canPresent} from './cast.js';
 import {$, $$, h, svg, fill, toast, store, keepAwake, openSheet, closeSheet} from './ui.js';
 import {qrSvg} from './qr.js';
+import {makeFlap, setFlap} from './flap.js';
 import {summary} from './summary.js';
 
 const el={};
@@ -30,6 +31,11 @@ export function initBoard(){
   });
   el.halves.forEach((half,pos)=>{
     half.dataset.pos=pos?'right':'left';
+    // The score tile, with a fire behind it for long runs: flame tongues and rising embers.
+    const fire=h('div',{class:'fire','aria-hidden':'true'},
+      Array.from({length:7},(_,i)=>h('i',{class:`tongue t${i}`})),
+      Array.from({length:14},(_,i)=>h('b',{class:`ember e${i}`})));
+    $('.score',half).append(fire,makeFlap('0'));
     half.addEventListener('click',()=>{ if(!display) point(playerAt(pos)); });
     $('.serve-take',half).addEventListener('click',e=>{ e.stopPropagation(); switchServer(); });
   });
@@ -252,13 +258,13 @@ function render(){
     half.dataset.player=p;
     $('.pname',half).textContent=name(p);
     const pips=$('.games-pips',half); pips.replaceChildren(...Array.from({length:state.need},(_,i)=>h('span',{class:'pip'+(i<state.gamesWon[p]?' on':'')})));
-    const num=$('.num',half), sc=String(state.score[p]);
-    const key=`${view.matchId}:${state.game}:${p}`;
-    if(num.textContent!==sc){
-      num.textContent=sc;
-      if(shown[key]!==undefined&&+sc>shown[key]){ num.classList.remove('bump'); void num.offsetWidth; num.classList.add('bump'); }
-    }
-    shown[key]=+sc;
+    // The tile flips when the number changes; a side swap or first paint just shows it.
+    const sc=String(state.score[p]), key=`${view.matchId}:${p}`;
+    setFlap($('.flap',half),sc,{animate:shown[pos]===key});
+    shown[pos]=key;
+    // Points in a row this game warm the number up: glowing from 3, burning from 6.
+    const st=state.streak, run=st&&st.side===p&&state.phase==='play'?st.length:0;
+    half.dataset.heat=run>=3?Math.min(5,run-2):0;
     const serving=state.server===p;
     half.classList.toggle('serving',serving);
     $('.serve-label',half).textContent=serving?(state.serveLeft>1?`Serve · ${state.serveLeft} left`:'Serve · last'):'';

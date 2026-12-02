@@ -10,6 +10,8 @@
    level. Drop one and the leader takes the game. Draw level and the run is over and play goes
    on as deuce: whoever pulls two points ahead wins. One redemption per game.
 
+   Since redemptionRules 3, the trailing player serves every point of their run.
+
    Matches played before the house rules (cfg.redemptionRules 1) keep the rules they were
    played under: there, the first to the target got no deuce, and the trailer's run went to one
    above the target. New matches always get the house rules (see currentRules). */
@@ -25,7 +27,7 @@ export function normalizeConfig(c){
     bestOf:BEST_OF.includes(c.bestOf)?c.bestOf:5,
     firstServer:c.firstServer===1?1:0,
     redemption:c.redemption===true,
-    redemptionRules:c.redemption===true?(c.redemptionRules===2?2:1):0,
+    redemptionRules:c.redemption===true?([2,3].includes(c.redemptionRules)?c.redemptionRules:1):0,
     // Players change ends partway through the last possible game, unless this is turned off.
     midGameSwitch:c.midGameSwitch!==false,
     // Serves per turn: 2 or 5, by default two in a game to 11 and five to 21. One each from deuce.
@@ -34,7 +36,7 @@ export function normalizeConfig(c){
 }
 
 // A config for a match starting now: redemption matches get the current house rules.
-export const currentRules=c=>normalizeConfig({...(c&&typeof c==='object'?c:{}),redemptionRules:2});
+export const currentRules=c=>normalizeConfig({...(c&&typeof c==='object'?c:{}),redemptionRules:3});
 
 export const gamesToWin=bestOf=>Math.floor(bestOf/2)+1;
 
@@ -62,6 +64,9 @@ export function replay(config,log=''){
   const games=[], won=[0,0];
   const stats=[0,1].map(()=>({points:0,served:0,serveWon:0,received:0,receiveWon:0,bestRun:0,redemptionTries:0,redemptionWins:0}));
   let a=0,b=0,game=0,phase='play',ends=0,switched=false,run=0,runner=-1,lastEvent=null;
+  let streak=0,streaker=-1;          // points in a row within the current game, for the scoreboard's glow
+  // The redeeming player serves their whole run (redemptionRules 3); otherwise the usual rotation.
+  const serving=()=>redeem&&cfg.redemptionRules===3?{server:redeem.side,left:1}:serverAt(cfg,first,a,b);
   let first=cfg.firstServer;          // who served first in this game
   let redeem=null;                    // the redemption run in progress: {side, from}
   let redeemed=null;                  // this game's run, once it's over: {side, from, made}
@@ -77,7 +82,7 @@ export function replay(config,log=''){
     if(ch==='n'){
       if(phase!=='gameOver') throw new RuleError('The game is not over');
       // Whoever received first last game serves first in the next.
-      game++; a=b=0; phase='play'; ends^=1; switched=false; flow.push([]); first=1-games[games.length-1].first; redeem=null; redeemed=null;
+      game++; a=b=0; phase='play'; ends^=1; switched=false; flow.push([]); first=1-games[games.length-1].first; redeem=null; redeemed=null; streak=0; streaker=-1;
       lastEvent='newGame';
       continue;
     }
@@ -88,12 +93,13 @@ export function replay(config,log=''){
     }
     if(ch!=='0'&&ch!=='1') throw new RuleError(`Bad log entry ${ch}`);
     if(phase!=='play') throw new RuleError(phase==='matchOver'?'The match is over':'Start the next game first');
-    const side=+ch, {server}=serverAt(cfg,first,a,b), recv=1-server;
+    const side=+ch, {server}=serving(), recv=1-server;
     stats[server].served++; stats[recv].received++;
     if(side===server) stats[side].serveWon++; else stats[side].receiveWon++;
     stats[side].points++;
     if(side) b++; else a++;
     if(runner===side) run++; else {runner=side; run=1;}
+    if(streaker===side) streak++; else {streaker=side; streak=1;}
     if(run>stats[side].bestRun) stats[side].bestRun=run;
     flow[game].push(a-b);
     // In the deciding game the players change ends when someone first reaches 5 (10 in a game to 21).
@@ -126,12 +132,13 @@ export function replay(config,log=''){
     winner:phase==='matchOver'?(won[0]>won[1]?0:1):null,
     gameWinner:phase!=='play'?games[games.length-1].winner:null,
     server:null,serveLeft:0,status:null,statusFor:null,need,run:run>=3?{side:runner,length:run}:null,
+    streak:streaker<0?null:{side:streaker,length:streak},
     redemption:phase==='play'&&redeem?{side:redeem.side,from:redeem.from,toGo:cfg.redemptionRules===1?P+1-(redeem.side?b:a):Math.abs(a-b)}:null};
   if(phase==='play'){
-    const s=serverAt(cfg,first,a,b); out.server=s.server; out.serveLeft=s.left;
+    const s=serving(); out.server=s.server; out.serveLeft=s.left;
     if(redeem){ out.status='redemption'; out.statusFor=redeem.side; }
     // Before a redemption run, the next "winning" point only starts one, so it isn't game point.
-    else if(!cfg.redemption||redeemed&&cfg.redemptionRules===2){
+    else if(!cfg.redemption||redeemed&&cfg.redemptionRules>=2){
       for(const p of [0,1]){
         const mine=p?b:a, theirs=p?a:b;
         if(gameWon(cfg,p?a:a+1,p?b+1:b)&&mine+1>theirs){

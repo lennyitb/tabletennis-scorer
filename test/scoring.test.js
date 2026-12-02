@@ -139,7 +139,7 @@ test('matches played under the first redemption rules still replay the way they 
   const s=replay(old,'01'.repeat(20)+'0'+'11');
   assert.equal(s.phase,'matchOver'); assert.equal(s.winner,1); assert.deepEqual(s.games[0].score,[21,22]);
   // A new match always gets the house rules, even when copied from an old config.
-  assert.equal(currentRules(old).redemptionRules,2);
+  assert.equal(currentRules(old).redemptionRules,3);
   assert.equal(replay(currentRules(old),'01'.repeat(20)+'0'+'11').phase,'play');
 });
 
@@ -152,4 +152,26 @@ test('the mid-game end change in the last game can be turned off', ()=>{
   // Ends still change between games.
   assert.notEqual(replay(off,'0'.repeat(11)+'n').ends,replay(off,'').ends);
   assert.equal(replay(normalizeConfig({bestOf:3}),decider+'00000').lastEvent,'switchEnds');
+});
+
+test('the trailing player serves through their redemption run, then deuce serving resumes', ()=>{
+  const r=currentRules({points:21,bestOf:1,redemption:true});
+  const lead='0'.repeat(17)+'1'.repeat(15)+'0000';        // 21-15: B's run starts
+  let s=replay(r,lead);
+  assert.equal(s.server,1); assert.equal(s.serveLeft,1);
+  for(let i=1;i<6;i++) assert.equal(replay(r,lead+'1'.repeat(i)).server,1);
+  // Level at 21-21: back to the usual one-each deuce rotation.
+  const lvl=replay(r,lead+'111111'), next=replay(r,lead+'1111110');
+  assert.equal(lvl.redemption,null); assert.notEqual(lvl.server,next.server);
+  // Matches started under the previous house rules keep the normal rotation.
+  const prev={...r,redemptionRules:2};
+  assert.equal(normalizeConfig(prev).redemptionRules,2);
+  assert.equal(replay(prev,lead).stats[1].served+replay(prev,lead).stats[0].served,36);
+});
+
+test('the streak counts points in a row within a game', ()=>{
+  const c=normalizeConfig({bestOf:3});
+  assert.deepEqual(replay(c,'0111').streak,{side:1,length:3});
+  assert.equal(replay(c,'0'.repeat(11)+'n').streak,null);
+  assert.deepEqual(replay(c,'0'.repeat(11)+'n0').streak,{side:0,length:1});
 });

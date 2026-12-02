@@ -14,6 +14,11 @@ Live at <https://lenny.zone/tabletennis/>.
   callouts for deuce, game point, match point and changing ends
 - Points are entered by side (left or right of the net), so whoever is keeping
   score doesn't have to track which end each player is at
+- Scores sit on split-flap tiles that flip like an old station flipboard, and
+  rattle through the numbers when a game resets
+- Runs heat up: from 3 points in a row the number starts to glow, gets hotter with
+  each point, and from 6 in a row the tile catches fire, with flames and embers.
+  It cools off as soon as the other player wins a point
 - Undo anything, including the end of a game or match
 - End-of-match summary: points won, points won on serve and on return, longest
   run, and a momentum chart of the lead through each game
@@ -26,8 +31,8 @@ Live at <https://lenny.zone/tabletennis/>.
 - Two or five serves per turn, whatever the game length (defaults: 2 to 11, 5 to 21)
 - Optional **redemption mode** (house rules): the first time a player would win
   a game, with at least 21 (or 11) and a two-point lead, it isn't over yet. The
-  other player gets a redemption run in sudden death and has to win every point
-  until the scores are level. Drop one and the leader takes the game. Draw level
+  other player gets a redemption run in sudden death, serving every point, and
+  has to win every point until the scores are level. Drop one and the leader takes the game. Draw level
   and play carries on as deuce: whoever gets two points clear wins. One run per
   game. Ranked matches can use it, and player pages count runs that drew level
   and runs held off

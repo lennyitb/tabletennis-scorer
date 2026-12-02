@@ -88,6 +88,8 @@ function render(){
     $('.pad-games',pad).replaceChildren(...Array.from({length:state.need},(_,i)=>h('span',{class:'pip'+(i<state.gamesWon[p]?' on':'')})));
     const serving=state.server===p;
     pad.classList.toggle('serving',serving);
+    const st=state.streak, run=st&&st.side===p&&state.phase==='play'?st.length:0;
+    pad.dataset.heat=run>=3?Math.min(5,run-2):0;
     $('.pad-serve',pad).replaceChildren(...(serving?[h('span',{class:'ball'}),state.serveLeft>1?`${state.serveLeft} serves`:'last serve']:[]));
     pad.disabled=state.phase!=='play';
     pad.setAttribute('aria-label',`Point to ${view.names[p]}, now ${state.score[p]}`);
