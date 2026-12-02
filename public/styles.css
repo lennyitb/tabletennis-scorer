@@ -328,19 +328,28 @@ body.display .serve-take{display:none}
 .step-n{flex:none;display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--ball);color:#1b0c00;font-weight:900;font-size:.8rem}
 .tv-sides{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;border-radius:14px;background:var(--night);box-shadow:inset 0 0 0 1px var(--line)}
 
-/* ---------- Split-flap score tiles ---------- */
-.flap{position:relative;z-index:1;width:1.62em;height:1.12em;perspective:4em;font-weight:900;font-stretch:125%;font-variant-numeric:tabular-nums;
-  letter-spacing:-.03em;color:#fff;--tile:#141d3a;--tile2:#0b1126;filter:drop-shadow(0 .05em .06em rgba(0,0,0,.45))}
-.flap-half{position:absolute;left:0;right:0;height:calc(50% - .012em);overflow:hidden;background:linear-gradient(180deg,var(--tile),var(--tile2));
-  backface-visibility:hidden;-webkit-backface-visibility:hidden}
-.flap-top{top:0;border-radius:.09em .09em .02em .02em;box-shadow:inset 0 .015em 0 rgba(255,255,255,.08)}
-.flap-bottom{bottom:0;border-radius:.02em .02em .09em .09em;background:linear-gradient(180deg,var(--tile2),var(--tile))}
-.flap-half span{position:absolute;left:0;right:0;height:calc(200% + .024em);display:flex;align-items:center;justify-content:center;line-height:1;
-  text-shadow:var(--glow,none)}
-.flap-top span{top:0} .flap-bottom span{bottom:0}
-/* Hinge pins on the split line. */
-.flap::before,.flap::after{content:"";position:absolute;z-index:3;top:calc(50% - .035em);width:.05em;height:.07em;border-radius:.02em;background:#3a4672}
-.flap::before{left:-.02em} .flap::after{right:-.02em}
+/* ---------- The table halves as split-flap panels ----------
+   The score isn't a tile on the table: each half of the table is the flip panel, split along
+   its centre line. The leaves carry the table's own colour, so only the number seems to flip. */
+.half{--edge-w:clamp(4px,.55vw,8px);background:linear-gradient(180deg,var(--table),var(--table2))}
+.half[data-pos="left"]{--rl:14px;--rr:2px} .half[data-pos="right"]{--rl:2px;--rr:14px}
+.half.serving{box-shadow:inset 0 0 0 var(--edge-w) var(--edge),0 30px 60px -30px rgba(0,0,0,.8)}
+.half::after{content:"";position:absolute;z-index:4;inset:var(--edge-w);border-radius:calc(var(--rl) - 2px) calc(var(--rr) - 2px) calc(var(--rr) - 2px) calc(var(--rl) - 2px);
+  pointer-events:none;transition:box-shadow .3s}
+.half.serving::after{box-shadow:inset 0 0 0 5px var(--ball),inset 0 0 60px rgba(255,122,31,.22)}
+.half-lines{z-index:3}
+.pname,.games-pips,.serve,.serve-take{z-index:5}
+.score{position:absolute;inset:var(--edge-w);z-index:1;display:block;font-size:min(44vh,27vw)}
+.flap{position:absolute;inset:0;perspective:1800px;font-weight:900;font-stretch:125%;font-variant-numeric:tabular-nums;letter-spacing:-.03em;color:#fff}
+.flap-half{position:absolute;left:0;right:0;height:calc(50% - 1px);overflow:hidden;
+  background:linear-gradient(180deg,var(--table),var(--table2)) 0 0/100% calc(200% + 2px);backface-visibility:hidden;-webkit-backface-visibility:hidden}
+.flap-top{top:0;border-radius:var(--rl) var(--rr) 0 0;background-position:0 0}
+.flap-bottom{bottom:0;border-radius:0 0 var(--rr) var(--rl);background-position:0 100%}
+.flap-half .digit,.flap-half .burn{position:absolute;left:0;right:0;height:calc(200% + 2px);display:flex;align-items:center;justify-content:center;line-height:1;
+  padding-top:.02em}
+.flap-top .digit,.flap-top .burn{top:0} .flap-bottom .digit,.flap-bottom .burn{bottom:0}
+.flap-half .digit{text-shadow:var(--glow,0 .04em 0 rgba(0,0,0,.25),0 0 .4em rgba(0,0,0,.18))}
+.flap-half .burn{opacity:0;pointer-events:none}
 .flap-leaf-front{z-index:2;transform-origin:50% 100%;animation:leaf-down .21s cubic-bezier(.55,.05,.9,.45) forwards}
 .flap-leaf-back{z-index:2;transform-origin:50% 0;transform:rotateX(90deg);animation:leaf-land .21s cubic-bezier(.1,.6,.3,1.25) forwards}
 .flap-leaf-front::after,.flap-leaf-back::after{content:"";position:absolute;inset:0;pointer-events:none}
@@ -352,43 +361,45 @@ body.display .serve-take{display:none}
 @keyframes leaf-land{from{transform:rotateX(90deg)}to{transform:rotateX(0)}}
 @keyframes shade-out{from{opacity:1}to{opacity:0}}
 
-/* ---------- Runs: the number heats up, then combusts ---------- */
-.half[data-heat="1"] .flap{--glow:0 0 .08em rgba(255,196,110,.65)}
-.half[data-heat="2"] .flap{--glow:0 0 .06em #ffd27a,0 0 .18em rgba(255,140,40,.7);color:#fff6e3}
-.half[data-heat="3"] .flap{--glow:0 0 .05em #ffe3a3,0 0 .16em #ff9a2e,0 0 .34em rgba(255,90,20,.6);color:#fff1cf;
-  --tile:#2a1a2e;--tile2:#160c1a;animation:simmer 1.1s ease-in-out infinite}
-.half[data-heat="4"] .flap-half,.half[data-heat="5"] .flap-half{box-shadow:inset 0 .02em 0 rgba(255,170,80,.5),inset 0 0 .12em rgba(255,90,20,.35)}
-.half[data-heat="4"] .flap,.half[data-heat="5"] .flap{--glow:0 0 .04em #fff2c2,0 0 .14em #ffc24d,0 0 .3em #ff6a00,0 0 .6em rgba(255,40,0,.55);
-  color:#fff7d9;--tile:#3a160e;--tile2:#1c0806;animation:scorch .18s steps(2) infinite}
-.half[data-heat="5"] .flap{animation-duration:.12s}
-@keyframes simmer{50%{filter:drop-shadow(0 .05em .06em rgba(0,0,0,.45)) drop-shadow(0 0 .12em rgba(255,120,30,.55))}}
-@keyframes scorch{50%{transform:translate(.006em,-.006em)}}
+/* ---------- Runs: the number heats up, then burns ---------- */
+.half[data-heat="1"] .flap{--glow:0 0 .06em rgba(255,196,110,.7)}
+.half[data-heat="2"] .flap{--glow:0 0 .05em #ffd27a,0 0 .16em rgba(255,140,40,.75);color:#fff6e3}
+.half[data-heat="3"] .flap{--glow:0 0 .04em #ffe3a3,0 0 .14em #ff8a1f,0 0 .32em rgba(230,40,0,.7);color:#ffe9c4}
+.half[data-heat="3"] .flap .digit{animation:simmer 1.2s ease-in-out infinite}
+@keyframes simmer{50%{filter:brightness(1.18)}}
 
-.fire{position:absolute;z-index:0;left:50%;bottom:calc(50% - .1em);width:2.1em;height:1.9em;transform:translateX(-50%);pointer-events:none;
-  opacity:0;transition:opacity .5s ease}
-.half[data-heat="3"] .fire{opacity:.35}
-.half[data-heat="4"] .fire{opacity:1}
-.half[data-heat="5"] .fire{opacity:1;height:2.3em}
-.half:not([data-heat="3"]):not([data-heat="4"]):not([data-heat="5"]) .fire *{animation-play-state:paused}
-.tongue{position:absolute;bottom:0;left:50%;width:.62em;height:1.25em;margin-left:-.31em;border-radius:50% 50% 35% 35% / 65% 65% 35% 35%;
-  background:radial-gradient(ellipse 50% 60% at 50% 82%,#fffbe0 0 14%,#ffe066 26%,#ff9d1f 48%,#ff4d00 66%,rgba(200,20,0,0) 78%);
-  transform-origin:50% 100%;mix-blend-mode:screen;filter:blur(.015em);animation:flame .7s ease-in-out infinite alternate}
-.tongue.t0{left:12%;height:.95em;animation-delay:-.2s}
-.tongue.t1{left:26%;height:1.35em;animation-delay:-.5s;animation-duration:.6s}
-.tongue.t2{left:40%;height:1.7em;animation-delay:-.1s}
-.tongue.t3{left:52%;height:1.95em;width:.8em;margin-left:-.4em;animation-delay:-.35s;animation-duration:.8s}
-.tongue.t4{left:64%;height:1.6em;animation-delay:-.6s}
-.tongue.t5{left:77%;height:1.3em;animation-delay:-.15s;animation-duration:.65s}
-.tongue.t6{left:89%;height:.9em;animation-delay:-.45s}
-@keyframes flame{0%{transform:scale(1,.86) skewX(-4deg)}35%{transform:scale(.9,1.08) skewX(3deg)}70%{transform:scale(1.06,.95) skewX(-2deg)}100%{transform:scale(.94,1.12) skewX(5deg)}}
-.ember{position:absolute;bottom:20%;width:.045em;height:.045em;border-radius:50%;background:#ffd36b;box-shadow:0 0 .05em .02em #ff8a1f;opacity:0;
-  animation:ember 1.8s linear infinite}
-.ember.e0{left:10%;animation-delay:-.1s} .ember.e1{left:18%;animation-delay:-1.2s;--dx:-.12em} .ember.e2{left:25%;animation-delay:-.6s;--dx:.1em}
-.ember.e3{left:33%;animation-delay:-1.5s} .ember.e4{left:41%;animation-delay:-.3s;--dx:-.18em} .ember.e5{left:48%;animation-delay:-.9s;--dx:.14em}
-.ember.e6{left:55%;animation-delay:-1.7s} .ember.e7{left:62%;animation-delay:-.45s;--dx:.2em} .ember.e8{left:69%;animation-delay:-1.05s;--dx:-.08em}
-.ember.e9{left:76%;animation-delay:-.2s} .ember.e10{left:83%;animation-delay:-1.35s;--dx:.16em} .ember.e11{left:90%;animation-delay:-.75s;--dx:-.14em}
-.ember.e12{left:37%;animation-delay:-1.6s;--dx:.22em} .ember.e13{left:59%;animation-delay:-.55s;--dx:-.2em}
-@keyframes ember{0%{transform:translate(0,0) scale(1);opacity:0}12%{opacity:1}100%{transform:translate(var(--dx,.06em),-2.1em) scale(.4);opacity:0}}
+/* From 6 in a row the digits themselves burn: molten fire flowing up through the strokes, edges
+   licking and warping, flames peeling off them, the panel smouldering red around them. */
+.half[data-heat="4"],.half[data-heat="5"]{background:linear-gradient(180deg,#1c1130,#3a0d12 70%,#5a0f0a)}
+.half[data-heat="4"] .flap-half,.half[data-heat="5"] .flap-half{background-image:linear-gradient(180deg,#1c1130,#3a0d12 70%,#5a0f0a)}
+.half[data-heat="4"] .half-lines::after,.half[data-heat="5"] .half-lines::after{background:radial-gradient(60% 55% at 50% 62%,rgba(255,40,0,.28),transparent 70%);
+  animation:smoulder 2.2s ease-in-out infinite}
+@keyframes smoulder{50%{opacity:.55}}
+.half[data-heat="4"] .digit,.half[data-heat="5"] .digit{color:transparent;text-shadow:none;
+  background:linear-gradient(0deg,#ffd36a 0%,#ff6a00 9%,#c40000 22%,#4a0000 38%,#120000 50%,#5a0000 62%,#d41000 78%,#ff7a1a 90%,#ffd36a 100%) 0 0/100% 50%;
+  -webkit-background-clip:text;background-clip:text;animation:molten 1.4s linear infinite;
+  filter:url(#hellfire) drop-shadow(0 0 .015em #ff2a00) drop-shadow(0 0 .05em rgba(0,0,0,.9)) drop-shadow(0 -.03em .14em rgba(200,0,0,.9))}
+@keyframes molten{to{background-position:0 -100%}}
+.half[data-heat="4"] .burn,.half[data-heat="5"] .burn{opacity:.85;color:#b80000;mix-blend-mode:screen;transform-origin:50% 75%;
+  filter:url(#hellflame);animation:lick .5s ease-in-out infinite alternate}
+@keyframes lick{from{transform:translateY(-.02em) scale(1.02,1.06)}to{transform:translateY(-.05em) scale(.99,1.14)}}
+.half[data-heat="5"] .burn{color:#ff1a00;animation-duration:.32s}
+/* At 8 in a row the number throbs like a heartbeat. */
+.half[data-heat="5"] .digit{animation:molten 1s linear infinite,heartbeat 1s ease-in-out infinite}
+@keyframes heartbeat{0%,40%,100%{transform:scale(1)}12%{transform:scale(1.025)}24%{transform:scale(1.005)}30%{transform:scale(1.02)}}
+
+.fire{position:absolute;z-index:2;inset:0;pointer-events:none;opacity:0;transition:opacity .5s ease}
+.fire .tongue{display:none}
+.half[data-heat="4"] .fire,.half[data-heat="5"] .fire{opacity:1}
+.half:not([data-heat="4"]):not([data-heat="5"]) .fire *{animation-play-state:paused}
+.ember{position:absolute;bottom:22%;width:.03em;height:.03em;border-radius:50%;background:#ff7a2a;box-shadow:0 0 .04em .015em #ff2a00;opacity:0;
+  animation:ember 2s linear infinite}
+.ember.e0{left:18%;animation-delay:-.1s} .ember.e1{left:24%;animation-delay:-1.2s;--dx:-.12em} .ember.e2{left:30%;animation-delay:-.6s;--dx:.1em}
+.ember.e3{left:36%;animation-delay:-1.5s} .ember.e4{left:42%;animation-delay:-.3s;--dx:-.18em} .ember.e5{left:48%;animation-delay:-.9s;--dx:.14em}
+.ember.e6{left:53%;animation-delay:-1.7s} .ember.e7{left:58%;animation-delay:-.45s;--dx:.2em} .ember.e8{left:64%;animation-delay:-1.05s;--dx:-.08em}
+.ember.e9{left:70%;animation-delay:-.2s} .ember.e10{left:76%;animation-delay:-1.35s;--dx:.16em} .ember.e11{left:82%;animation-delay:-.75s;--dx:-.14em}
+.ember.e12{left:40%;animation-delay:-1.6s;--dx:.22em} .ember.e13{left:60%;animation-delay:-.55s;--dx:-.2em}
+@keyframes ember{0%{transform:translate(0,0) scale(1);opacity:0}12%{opacity:1}100%{transform:translate(var(--dx,.06em),-1.4em) scale(.3);opacity:0}}
 
 /* Phones get the glow, without the fire. */
 .pad[data-heat="1"] .pad-score{text-shadow:0 0 .08em rgba(255,196,110,.7)}

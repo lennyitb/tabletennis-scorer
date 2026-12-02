@@ -14,11 +14,13 @@ Live at <https://lenny.zone/tabletennis/>.
   callouts for deuce, game point, match point and changing ends
 - Points are entered by side (left or right of the net), so whoever is keeping
   score doesn't have to track which end each player is at
-- Scores sit on split-flap tiles that flip like an old station flipboard, and
-  rattle through the numbers when a game resets
-- Runs heat up: from 3 points in a row the number starts to glow, gets hotter with
-  each point, and from 6 in a row the tile catches fire, with flames and embers.
-  It cools off as soon as the other player wins a point
+- Each half of the table is one big split-flap panel, split along the centre
+  line: every point flips the number like an old station flipboard, and a reset
+  rattles through the numbers in between
+- Runs heat up: from 3 points in a row the number starts to glow and gets hotter
+  with each point. From 6 in a row the digits themselves burn, molten and
+  flickering, with flames peeling off them and the panel smouldering red; from 8
+  they throb. It all goes out as soon as the other player wins a point
 - Undo anything, including the end of a game or match
 - End-of-match summary: points won, points won on serve and on return, longest
   run, and a momentum chart of the lead through each game

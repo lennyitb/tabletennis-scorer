@@ -271,6 +271,24 @@
 
 <svg class="sprites" width="0" height="0" aria-hidden="true">
   <defs>
+    <!-- Hellfire for a long run: noise rising through the digits warps their edges, and a
+         stronger, blurred copy peels off them as flames. -->
+    <filter id="hellfire" x="-10%" y="-25%" width="120%" height="140%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.011 0.045" numOctaves="2" seed="7" result="noise">
+        <animate attributeName="baseFrequency" dur="2.4s" values="0.011 0.045;0.014 0.07;0.011 0.045" repeatCount="indefinite"/>
+        <animate attributeName="seed" dur="0.9s" values="7;11;3;17;7" calcMode="discrete" repeatCount="indefinite"/>
+      </feTurbulence>
+      <feDisplacementMap in="SourceGraphic" in2="noise" scale="14" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+    <filter id="hellflame" x="-25%" y="-60%" width="150%" height="190%">
+      <feTurbulence type="turbulence" baseFrequency="0.018 0.11" numOctaves="3" seed="2" result="noise">
+        <animate attributeName="baseFrequency" dur="1.3s" values="0.018 0.11;0.024 0.16;0.018 0.11" repeatCount="indefinite"/>
+        <animate attributeName="seed" dur="0.6s" values="2;9;5;13;2" calcMode="discrete" repeatCount="indefinite"/>
+      </feTurbulence>
+      <feDisplacementMap in="SourceGraphic" in2="noise" scale="70" xChannelSelector="R" yChannelSelector="B" result="warped"/>
+      <feGaussianBlur in="warped" stdDeviation="3" result="soft"/>
+      <feColorMatrix in="soft" type="matrix" values="1.3 0 0 0 0.1  0.35 0.55 0 0 0  0 0 0.1 0 0  0 0 0 1.4 -0.15"/>
+    </filter>
     <g id="paddle">
       <circle cx="28" cy="26" r="20" fill="#e8434b"/>
       <rect x="34" y="40" width="9" height="20" rx="4" transform="rotate(-38 38 50)" fill="#c8a27a"/>

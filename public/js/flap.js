@@ -1,11 +1,14 @@
-/* Split-flap score tiles, like an old station flipboard. Each change folds the top leaf down
-   over the old number to reveal the new one. A jump of more than one (a reset to 0, or a new
+/* The split-flap score: each half of the table is one big flip panel, like an old station
+   flipboard, split along the table's centre line. Each change folds the top leaf down over the
+   old number to reveal the new one. A jump of more than one (a reset to 0, or a new
    match) rattles quickly through the numbers in between, the way a real flipboard does. */
 import {h} from './ui.js';
 
 const FLIP_MS=420, RATTLE_MS=90, MAX_STEPS=12;
 
-const half=(cls,text)=>h('div',{class:`flap-half ${cls}`},h('span',{},text));
+// Each leaf holds the digits, plus a copy (.burn) that turns into flames when a run is on fire.
+const half=(cls,text)=>h('div',{class:`flap-half ${cls}`},h('span',{class:'digit'},text),h('span',{class:'burn','aria-hidden':'true'},text));
+const setText=(el,sel,text)=>el.querySelectorAll(`${sel} .digit,${sel} .burn`).forEach(s=>{s.textContent=text;});
 
 export function makeFlap(value='0'){
   const el=h('div',{class:'flap','aria-hidden':'true'},
@@ -16,14 +19,13 @@ export function makeFlap(value='0'){
 
 function flipOnce(el,from,to,ms){
   return new Promise(done=>{
-    const top=el.querySelector('.flap-static-top span'), bottom=el.querySelector('.flap-static-bottom span');
     // The new number appears behind the top leaf; the old one stays on the bottom until the leaf lands.
-    top.textContent=to; bottom.textContent=from;
+    setText(el,'.flap-static-top',to); setText(el,'.flap-static-bottom',from);
     const front=half('flap-top flap-leaf-front',from), back=half('flap-bottom flap-leaf-back',to);
     front.style.animationDuration=back.style.animationDuration=`${ms/2}ms`;
     back.style.animationDelay=`${ms/2}ms`;
     el.append(front,back);
-    setTimeout(()=>{ bottom.textContent=to; front.remove(); back.remove(); done(); },ms);
+    setTimeout(()=>{ setText(el,'.flap-static-bottom',to); front.remove(); back.remove(); done(); },ms);
   });
 }
 
@@ -45,7 +47,7 @@ export function setFlap(el,value,{animate=true}={}){
   const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
   if(!animate||reduce){
     el._queue=[]; el._value=value;
-    el.querySelectorAll('.flap-static-top span,.flap-static-bottom span').forEach(s=>{s.textContent=value;});
+    setText(el,'.flap-static-top',value); setText(el,'.flap-static-bottom',value);
     return;
   }
   const a=+target, b=+value;
