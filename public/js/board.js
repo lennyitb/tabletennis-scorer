@@ -15,6 +15,7 @@ const el={};
 let link=null, creds=null, view=null, state=null, phones=0, started=false, active=false, shown={};
 // display: this page is a view-only screen (a Chromecast or TV), showing {code, key}.
 let display=null;
+let keyboardControl=null;
 
 // A TV view adds its own swap on top, for a TV facing the table from the other side.
 const flipped=()=>!!(view&&(view.flip^(display&&view.tvFlip?1:0)));
@@ -66,6 +67,12 @@ export function initBoard(){
   // On a TV browser, double-click (or F) makes the view-only scoreboard fill the screen.
   document.addEventListener('dblclick',()=>{ if(display) fullscreen(); });
   onSession(s=>{ if(el.newDialog.open) showKind(); renderCast(); });
+  // Check at focus time: a keydown can make even a clicked button match :focus-visible.
+  const board=$('#board');
+  board.addEventListener('focusin',e=>{
+    keyboardControl=e.target.matches('button:focus-visible,a[href]:focus-visible')?e.target:null;
+  });
+  board.addEventListener('pointerdown',()=>{ keyboardControl=null; });
   document.addEventListener('keydown',onKey);
 }
 
@@ -230,6 +237,7 @@ function onKey(e){
   const k=e.key, mod=e.metaKey||e.ctrlKey;
   if(mod&&(k==='z'||k==='Z')){ e.preventDefault(); return undo(); }
   if(mod||e.altKey) return;
+  if(e.target===keyboardControl&&(k==='Enter'||k===' '&&e.target.tagName==='BUTTON')) return;
   if(k in SIDE_KEYS){ e.preventDefault(); return point(playerAt(SIDE_KEYS[k])); }
   const map={
     Backspace:undo,u:undo,U:undo,
